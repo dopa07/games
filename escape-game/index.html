@@ -1,0 +1,2237 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>敵から逃げるゲーム</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100dvh;
+            background-color: #f0f0f0;
+            font-family: sans-serif;
+            margin: 0;
+            padding: 8px;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+            overflow: hidden;
+        }
+        p.guide {
+            font-size: 13px;
+            margin: 0 0 6px 0;
+            text-align: center;
+        }
+        #statusBar {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 6px;
+            margin-bottom: 8px;
+            z-index: 5;
+        }
+        .status-box {
+            font-size: 13px;
+            font-weight: bold;
+            padding: 5px 10px;
+            border-radius: 6px;
+            background-color: white;
+            border: 1px solid #ccc;
+            min-width: 112px;
+            text-align: center;
+        }
+        #pauseBtn {
+            font-size: 13px;
+            font-weight: bold;
+            padding: 5px 12px;
+            border-radius: 6px;
+            background-color: #6c757d;
+            color: white;
+            border: 1px solid #545b62;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        #pauseBtn:active {
+            background-color: #545b62;
+        }
+
+        /* 縦持ち時の基本レイアウト */
+        #playArea {
+            display: grid;
+            grid-template-areas:
+                "board board"
+                "left  right";
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            align-items: center;
+            justify-items: center;
+            width: 100%;
+            max-width: 400px;
+        }
+
+        #gameContainer {
+            grid-area: board;
+            position: relative;
+            width: 88vw;
+            max-width: 380px;
+            aspect-ratio: 1 / 1;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            background-color: white;
+            border: 2px solid #333;
+            display: block;
+            box-sizing: border-box;
+        }
+
+        /* 共通オーバーレイ */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.78);
+            color: white;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 10px;
+            box-sizing: border-box;
+            z-index: 20;
+        }
+
+        /* キャラクター選択画面（4キャラ2×2グリッド対応） */
+        #charSelectOverlay {
+            display: flex;
+            background-color: rgba(20, 24, 32, 0.95);
+            padding: 8px 10px;
+        }
+        #charSelectOverlay h2 {
+            font-size: 17px;
+            margin: 0 0 2px 0;
+            color: #ffffff;
+        }
+        #charSelectOverlay p.sub {
+            font-size: 10px;
+            color: #ced4da;
+            margin: 0 0 6px 0;
+        }
+        .char-cards {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            width: 100%;
+            margin-bottom: 7px;
+        }
+        .char-card {
+            min-width: 0;
+            background-color: #2b303a;
+            border: 2px solid #495057;
+            border-radius: 9px;
+            padding: 6px 5px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: transform 0.12s, border-color 0.12s, background-color 0.12s;
+            touch-action: manipulation;
+        }
+        .char-card:hover, .char-card:active {
+            transform: scale(1.03);
+            background-color: #343a46;
+        }
+        .char-card.orange:hover, .char-card.orange:active {
+            border-color: #ff6b00;
+        }
+        .char-card.purple:hover, .char-card.purple:active {
+            border-color: #9d4edd;
+        }
+        .char-card.teal:hover, .char-card.teal:active {
+            border-color: #5ca4a9;
+        }
+        .char-card.mikero:hover, .char-card.mikero:active {
+            border-color: #00fffb;
+        }
+        .char-preview {
+            width: 22px;
+            height: 22px;
+            border-radius: 4px;
+            margin-bottom: 3px;
+            border: 2px solid rgba(255,255,255,0.65);
+        }
+        .char-preview.orange {
+            background-color: #ff6b00;
+            box-shadow: 0 0 10px rgba(255, 107, 0, 0.6);
+        }
+        .char-preview.purple {
+            background-color: #7b2cbf;
+            box-shadow: 0 0 10px rgba(157, 78, 221, 0.6);
+        }
+        .char-preview.teal {
+            background-color: #3d7a7a;
+            box-shadow: 0 0 10px rgba(92, 164, 169, 0.65);
+        }
+        .char-preview.mikero {
+            background-color: #00fffb;
+            box-shadow: 0 0 10px rgba(0, 255, 251, 0.75);
+        }
+        .char-name {
+            font-size: 11.5px;
+            font-weight: bold;
+            margin-bottom: 2px;
+        }
+        .char-skill-tag {
+            font-size: 9px;
+            font-weight: bold;
+            padding: 1.5px 6px;
+            border-radius: 999px;
+            margin-bottom: 3px;
+            white-space: nowrap;
+        }
+        .char-skill-tag.orange {
+            background-color: #ff6b00;
+            color: white;
+        }
+        .char-skill-tag.purple {
+            background-color: #7b2cbf;
+            color: white;
+        }
+        .char-skill-tag.teal {
+            background-color: #3d7a7a;
+            color: white;
+        }
+        .char-skill-tag.mikero {
+            background-color: #00fffb;
+            color: #111827;
+        }
+        .char-desc {
+            font-size: 9px;
+            color: #dee2e6;
+            line-height: 1.25;
+        }
+        #openLayoutBtnFromTitle {
+            padding: 6px 12px;
+            font-size: 11px;
+            font-weight: bold;
+            color: #f8f9fa;
+            background-color: #495057;
+            border: 1px solid #6c757d;
+            border-radius: 6px;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        #openLayoutBtnFromTitle:active {
+            background-color: #343a40;
+        }
+
+        #gameOverOverlay h2 {
+            font-size: 30px;
+            margin: 0 0 8px 0;
+            color: #ff4d4d;
+        }
+        #finalTimeText {
+            font-size: 16px;
+            margin: 0 0 16px 0;
+        }
+        #pauseOverlay h2 {
+            font-size: 30px;
+            margin: 0 0 8px 0;
+            color: #ffd43b;
+            letter-spacing: 2px;
+        }
+        #pauseOverlay p {
+            font-size: 13px;
+            margin: 0 0 14px 0;
+            color: #e9ecef;
+        }
+        #countdownOverlay {
+            background-color: rgba(0, 0, 0, 0.55);
+        }
+        #countdownNumber {
+            font-size: 76px;
+            font-weight: bold;
+            color: #ffffff;
+            text-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+            margin: 0;
+        }
+        .btn-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            width: 76%;
+            max-width: 220px;
+        }
+        .overlay-btn {
+            padding: 9px 16px;
+            font-size: 14px;
+            font-weight: bold;
+            color: white;
+            background-color: #007bff;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            width: 100%;
+        }
+        .overlay-btn:hover {
+            background-color: #0056b3;
+        }
+        .overlay-btn.secondary {
+            background-color: #495057;
+            font-size: 13px;
+            padding: 8px 14px;
+        }
+        .overlay-btn.secondary:hover {
+            background-color: #343a40;
+        }
+
+        /* 左側エリア（8方向ガイド ＋ 中央スティック） */
+        #stickSlot {
+            grid-area: left;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        #stickBase {
+            position: relative;
+            width: 160px;
+            height: 160px;
+            border-radius: 50%;
+            background-color: #e4e8ec;
+            border: 3px solid #99a3ad;
+            box-shadow: inset 0 2px 6px rgba(0,0,0,0.12);
+            touch-action: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .dir-zone {
+            position: absolute;
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background-color: rgba(255, 255, 255, 0.75);
+            border: 1.5px solid #adb5bd;
+            color: #555;
+            font-size: 15px;
+            font-weight: bold;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            pointer-events: none;
+            transition: background-color 0.08s, transform 0.08s;
+        }
+        .dir-zone.active {
+            background-color: #007bff;
+            border-color: #0056b3;
+            color: white;
+            transform: scale(1.15);
+        }
+
+        #zone-U  { top: 8px;    left: 63px; }
+        #zone-UR { top: 24px;   right: 24px; }
+        #zone-R  { top: 63px;   right: 8px; }
+        #zone-DR { bottom: 24px; right: 24px; }
+        #zone-D  { bottom: 8px; left: 63px; }
+        #zone-DL { bottom: 24px; left: 24px; }
+        #zone-L  { top: 63px;   left: 8px; }
+        #zone-UL { top: 24px;   left: 24px; }
+
+        #stickKnob {
+            position: absolute;
+            width: 62px;
+            height: 62px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #4da3ff, #0066cc);
+            border: 3px solid #004999;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+            cursor: grab;
+            touch-action: none;
+            z-index: 10;
+        }
+        #stickKnob.grabbing {
+            cursor: grabbing;
+            background: radial-gradient(circle at 35% 35%, #66b2ff, #0052a3);
+        }
+
+        /* 右側エリア（共通ダッシュ ＋ キャラ専用スキルボタン） */
+        #actionArea {
+            grid-area: right;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            justify-content: center;
+            align-items: center;
+        }
+        #btnDash {
+            width: 86px;
+            height: 86px;
+            border-radius: 50%;
+            background-color: #007bff;
+            color: white;
+            border: 3px solid #0056b3;
+            font-size: 16px;
+            font-weight: bold;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            touch-action: none;
+            z-index: 10;
+        }
+        #btnDash:active {
+            background-color: #0056b3;
+            transform: scale(0.95);
+        }
+        #btnDash.cooldown {
+            background-color: #999;
+            border-color: #777;
+        }
+
+        #btnSkill {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background-color: #ff6b00;
+            color: white;
+            border: 3px solid #cc5500;
+            font-size: 13px;
+            font-weight: bold;
+            line-height: 1.15;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            touch-action: none;
+            z-index: 10;
+        }
+        #btnSkill.purple {
+            background-color: #7b2cbf;
+            border-color: #5a189a;
+        }
+        #btnSkill.teal {
+            background-color: #3d7a7a;
+            border-color: #285252;
+        }
+        #btnSkill.mikero {
+            background-color: #00fffb;
+            border-color: #00b8b5;
+            color: #111827;
+        }
+        #btnSkill:active {
+            transform: scale(0.95);
+        }
+        #btnSkill.charging {
+            background-color: #ffc107;
+            border-color: #e0a800;
+            color: #222;
+        }
+        #btnSkill.warp-ready {
+            background-color: #5ca4a9;
+            border-color: #a8dadc;
+            color: #ffffff;
+            box-shadow: 0 0 14px rgba(92, 164, 169, 0.9);
+        }
+        #btnSkill.shrink-active {
+            background-color: #7ffffd;
+            border-color: #00d9d5;
+            color: #111827;
+            box-shadow: 0 0 16px rgba(0, 255, 251, 0.95);
+        }
+        #btnSkill.cooldown {
+            background-color: #999;
+            border-color: #777;
+            color: white;
+            box-shadow: none;
+        }
+
+        /* カスタマイズ編集モード中のコントロール強調表示 */
+        .customizable-control.editing-mode {
+            outline: 3px dashed #00e5ff;
+            outline-offset: 3px;
+            box-shadow: 0 0 18px rgba(0, 229, 255, 0.75) !important;
+            cursor: move !important;
+            z-index: 120 !important;
+        }
+
+        /* 操作レイアウト設定オーバーレイ */
+        #layoutEditorBanner {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            background-color: rgba(18, 22, 30, 0.92);
+            color: white;
+            padding: 10px 12px;
+            box-sizing: border-box;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            z-index: 110;
+            border-bottom: 2px solid #00e5ff;
+        }
+        #layoutEditorBanner .editor-title {
+            font-size: 13px;
+            font-weight: bold;
+            color: #00e5ff;
+        }
+        #layoutEditorBanner .editor-actions {
+            display: flex;
+            gap: 10px;
+        }
+        .editor-btn {
+            padding: 7px 16px;
+            font-size: 13px;
+            font-weight: bold;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        .editor-btn.reset {
+            background-color: #6c757d;
+            color: white;
+        }
+        .editor-btn.save {
+            background-color: #28a745;
+            color: white;
+        }
+
+        /* スマホ横持ち時（landscape）のレイアウト */
+        @media (orientation: landscape) and (max-height: 550px) {
+            p.guide {
+                display: none;
+            }
+            #statusBar {
+                margin-bottom: 4px;
+            }
+            .status-box {
+                font-size: 11px;
+                padding: 3px 8px;
+                min-width: 98px;
+            }
+            #pauseBtn {
+                font-size: 11px;
+                padding: 3px 9px;
+            }
+            #playArea {
+                grid-template-areas: "left board right";
+                grid-template-columns: 1fr auto 1fr;
+                max-width: 96vw;
+                gap: 12px;
+            }
+            #gameContainer {
+                width: auto;
+                height: 78dvh;
+                max-width: 78dvh;
+            }
+            #stickBase {
+                width: 152px;
+                height: 152px;
+            }
+            #zone-U  { top: 7px;    left: 59px; }
+            #zone-UR { top: 22px;   right: 22px; }
+            #zone-R  { top: 59px;   right: 7px; }
+            #zone-DR { bottom: 22px; right: 22px; }
+            #zone-D  { bottom: 7px; left: 59px; }
+            #zone-DL { bottom: 22px; left: 22px; }
+            #zone-L  { top: 59px;   left: 7px; }
+            #zone-UL { top: 22px;   left: 22px; }
+
+            #actionArea {
+                gap: 10px;
+            }
+            #btnDash {
+                width: 78px;
+                height: 78px;
+                font-size: 15px;
+            }
+            #btnSkill {
+                width: 72px;
+                height: 72px;
+                font-size: 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 操作レイアウト設定モード用トップバー -->
+    <div id="layoutEditorBanner">
+        <div class="editor-title">スティック・DASH・スキルボタンをドラッグして好きな位置へ移動</div>
+        <div class="editor-actions">
+            <button id="resetLayoutBtn" class="editor-btn reset">初期位置に戻す</button>
+            <button id="saveLayoutBtn" class="editor-btn save">決定して保存</button>
+        </div>
+    </div>
+
+    <p class="guide">矢印 / スティック移動 ／ <strong>Space</strong>:ダッシュ ／ <strong>A / S</strong>:固有スキル ／ <strong>Q</strong>:ポーズ</p>
+
+    <div id="statusBar">
+        <div id="timeStatus" class="status-box">生存: 0.0 秒</div>
+        <div id="dashStatus" class="status-box">ダッシュ: OK!</div>
+        <div id="skillStatus" class="status-box">スキル: OK!</div>
+        <button id="pauseBtn">ポーズ (Q)</button>
+    </div>
+
+    <div id="playArea">
+        <div id="stickSlot">
+            <div id="stickBase" class="customizable-control" data-control-id="stick">
+                <div id="zone-U"  class="dir-zone">▲</div>
+                <div id="zone-UR" class="dir-zone">↗</div>
+                <div id="zone-R"  class="dir-zone">▶</div>
+                <div id="zone-DR" class="dir-zone">↘</div>
+                <div id="zone-D"  class="dir-zone">▼</div>
+                <div id="zone-DL" class="dir-zone">↙</div>
+                <div id="zone-L"  class="dir-zone">◀</div>
+                <div id="zone-UL" class="dir-zone">↖</div>
+
+                <div id="stickKnob"></div>
+            </div>
+        </div>
+
+        <div id="gameContainer">
+            <canvas id="gameCanvas" width="400" height="400"></canvas>
+
+            <!-- キャラクター選択画面 -->
+            <div id="charSelectOverlay" class="overlay">
+                <h2>キャラクター選択</h2>
+                <p class="sub">選ぶとすぐにゲームが始まります（全キャラ共通：ダッシュ）</p>
+                <div class="char-cards">
+                    <div id="selectOrangeBtn" class="char-card orange">
+                        <div class="char-preview orange"></div>
+                        <div class="char-name" style="color: #ff9248;">ORANGE</div>
+                        <div class="char-skill-tag orange">ビッグバン</div>
+                        <div class="char-desc">1秒溜めたあと敵を画面端へ吹き飛ばす</div>
+                    </div>
+                    <div id="selectPurpleBtn" class="char-card purple">
+                        <div class="char-preview purple"></div>
+                        <div class="char-name" style="color: #c77dff;">PURPLE</div>
+                        <div class="char-skill-tag purple">Slept Fall</div>
+                        <div class="char-desc">周囲の敵を3秒間80%減速させる</div>
+                    </div>
+                    <div id="selectTealBtn" class="char-card teal">
+                        <div class="char-preview teal"></div>
+                        <div class="char-name" style="color: #76b7b2;">TEAL</div>
+                        <div class="char-skill-tag teal">PAST WARP</div>
+                        <div class="char-desc">現在地をマークし3秒以内にもう一度押すと帰還</div>
+                    </div>
+                    <div id="selectMikeroBtn" class="char-card mikero">
+                        <div class="char-preview mikero"></div>
+                        <div class="char-name" style="color: #00fffb;">Mikero</div>
+                        <div class="char-skill-tag mikero">SHRINK</div>
+                        <div class="char-desc">4秒間、体の大きさと当たり判定が1/4になる</div>
+                    </div>
+                </div>
+                <button id="openLayoutBtnFromTitle">⚙ 操作ボタン配置のカスタマイズ</button>
+            </div>
+
+            <!-- ゲームオーバー画面 -->
+            <div id="gameOverOverlay" class="overlay">
+                <h2>GAME OVER</h2>
+                <p id="finalTimeText">生き延びた時間: 0.0 秒</p>
+                <div class="btn-group">
+                    <button id="continueBtn" class="overlay-btn">同じキャラで再挑戦</button>
+                    <button id="gameOverCharBtn" class="overlay-btn secondary">キャラクター変更</button>
+                </div>
+            </div>
+
+            <!-- ポーズ画面 -->
+            <div id="pauseOverlay" class="overlay">
+                <h2>PAUSE</h2>
+                <p>Qキー または 再開ボタンで戻ります</p>
+                <div class="btn-group">
+                    <button id="resumeBtn" class="overlay-btn">再開する</button>
+                    <button id="openLayoutBtnFromPause" class="overlay-btn secondary">⚙ 操作ボタン配置設定</button>
+                    <button id="pauseCharBtn" class="overlay-btn secondary">キャラクター選択へ</button>
+                </div>
+            </div>
+
+            <!-- 3秒カウントダウン画面 -->
+            <div id="countdownOverlay" class="overlay">
+                <p id="countdownNumber">3</p>
+            </div>
+        </div>
+
+        <div id="actionArea">
+            <button id="btnDash" class="customizable-control" data-control-id="dash">DASH</button>
+            <button id="btnSkill" class="customizable-control" data-control-id="skill">BIG<br>BANG</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        const timeStatusEl = document.getElementById("timeStatus");
+        const dashStatusEl = document.getElementById("dashStatus");
+        const skillStatusEl = document.getElementById("skillStatus");
+        const pauseBtn = document.getElementById("pauseBtn");
+
+        const charSelectOverlay = document.getElementById("charSelectOverlay");
+        const selectOrangeBtn = document.getElementById("selectOrangeBtn");
+        const selectPurpleBtn = document.getElementById("selectPurpleBtn");
+        const selectTealBtn = document.getElementById("selectTealBtn");
+        const selectMikeroBtn = document.getElementById("selectMikeroBtn");
+        const openLayoutBtnFromTitle = document.getElementById("openLayoutBtnFromTitle");
+
+        const gameOverOverlay = document.getElementById("gameOverOverlay");
+        const finalTimeText = document.getElementById("finalTimeText");
+        const continueBtn = document.getElementById("continueBtn");
+        const gameOverCharBtn = document.getElementById("gameOverCharBtn");
+
+        const pauseOverlay = document.getElementById("pauseOverlay");
+        const resumeBtn = document.getElementById("resumeBtn");
+        const openLayoutBtnFromPause = document.getElementById("openLayoutBtnFromPause");
+        const pauseCharBtn = document.getElementById("pauseCharBtn");
+        const countdownOverlay = document.getElementById("countdownOverlay");
+        const countdownNumber = document.getElementById("countdownNumber");
+
+        const layoutEditorBanner = document.getElementById("layoutEditorBanner");
+        const resetLayoutBtn = document.getElementById("resetLayoutBtn");
+        const saveLayoutBtn = document.getElementById("saveLayoutBtn");
+
+        const btnDash = document.getElementById("btnDash");
+        const btnSkill = document.getElementById("btnSkill");
+        const stickBase = document.getElementById("stickBase");
+        const stickKnob = document.getElementById("stickKnob");
+        const dirZones = document.querySelectorAll(".dir-zone");
+        const customizableControls = document.querySelectorAll(".customizable-control");
+
+        // 選択中のキャラクター ("orange" / "purple" / "teal" / "mikero")
+        let selectedCharacter = "orange";
+
+        // プレイヤー設定
+        let x, y;
+        const baseSize = 30;
+        let currentSize = baseSize;
+        const speed = 4;
+
+        // 共通ダッシュ設定
+        const dashSpeed = 16;
+        const dashDuration = 8;
+        const dashCooldownTime = 3000;
+        let dashFramesLeft = 0;
+        let dashDirX = 0;
+        let dashDirY = 0;
+        let lastDashTime = 0;
+
+        // 通常移動の残像クローン＆ダッシュ渦巻きエフェクト設定
+        let moveAfterimages = [];
+        const afterimageLifetime = 360;
+        const afterimageSpawnInterval = 45;
+        let lastAfterimageSpawnTime = 0;
+        let dashSwirlAngle = 0;
+
+        // オレンジキャラ固有：ビッグバン設定
+        const bigBangCooldownTime = 6000;
+        const bigBangChargeDuration = 1000;
+        const bigBangSlowMultiplier = 0.5;
+        const bigBangKnockbackFrames = 10;
+        const bigBangWaveDuration = 450;
+        let lastBigBangStartTime = 0;
+        let isChargingBigBang = false;
+        let bigBangChargeStartTime = 0;
+        let bigBangWave = null;
+
+        // 紫キャラ固有：Slept Fall 設定
+        const sleptFallCooldownTime = 8000;
+        const sleptFallRadius = 120;
+        const sleptFallSlowDuration = 3000;
+        const sleptFallSpeedMultiplier = 0.2;
+        const sleptFallWaveDuration = 550;
+        let lastSleptFallTime = 0;
+        let sleptFallWave = null;
+
+        // くすんだ青緑キャラ固有：PAST WARP 設定
+        const pastWarpCooldownTime = 6000;
+        const pastWarpMarkDuration = 3000;
+        const pastWarpEffectDuration = 400;
+        let lastPastWarpEndTime = 0;
+        let pastWarpMark = null;
+        let pastWarpEffect = null;
+
+        // Mikero固有：縮小（SHRINK）設定（面積1/4 = 縦横1/2）
+        const shrinkCooldownTime = 6000;
+        const shrinkDuration = 4000;
+        const shrinkScale = 0.5;
+        const shrinkEffectDuration = 350;
+        let isShrunk = false;
+        let shrinkStartTime = 0;
+        let lastShrinkEndTime = 0;
+        let shrinkEffect = null;
+
+        // 敵の設定
+        let enemies = [];
+        let pendingSpawns = [];
+        const enemySize = 30;
+        const enemySpeed = 2.2;
+        const spawnWarningDuration = 1000; // 本物の敵が出現する1秒前に点滅ガイドを出す
+        let lastEnemySpawnAt = 0;          // 直近の「本物の敵が出現する予定時刻」
+        let nextWarningTime = 0;           // 次の点滅ガイドを開始する時刻
+        let normalWavesUntilCorners = 0;   // 次の4隅同時出現までに挟む通常出現の回数
+
+        // 状態管理
+        let startTime = 0;
+        let elapsedSeconds = 0;
+        let isSelectingChar = true;
+        let isEditingLayout = false;
+        let layoutReturnScreen = "title";
+        let isGameOver = false;
+        let isPaused = false;
+        let isCountingDown = false;
+        let pausedAt = 0;
+        let countdownTimerId = null;
+        let animationFrameId = null;
+
+        const keys = {
+            ArrowUp: false, ArrowDown: false,
+            ArrowLeft: false, ArrowRight: false
+        };
+
+        function getCharacterRGB(charType) {
+            if (charType === "orange") return { r: 255, g: 107, b: 0 };
+            if (charType === "purple") return { r: 123, g: 44, b: 191 };
+            if (charType === "mikero") return { r: 0, g: 255, b: 251 };
+            return { r: 61, g: 122, b: 122 };
+        }
+
+        // ==========================================
+        // 敵出現タイミング＆4隅出現間隔の確率抽選
+        // ==========================================
+        // 本物の敵が出現する間隔：50%で4秒、20%で3秒、15%で2秒、15%で1秒
+        function rollNextRealEnemyInterval() {
+            const r = Math.random();
+            if (r < 0.50) return 4000;
+            if (r < 0.70) return 3000;
+            if (r < 0.85) return 2000;
+            return 1000;
+        }
+
+        // 4隅出現までに挟む通常出現回数：50%で3回おき、30%で2回おき、10%で1回おき、10%で連続(0回)
+        function rollNormalWavesBeforeCorners() {
+            const r = Math.random();
+            if (r < 0.50) return 3;
+            if (r < 0.80) return 2;
+            if (r < 0.90) return 1;
+            return 0;
+        }
+
+        // ==========================================
+        // 操作ボタン配置カスタマイズ＆自動保存機能
+        // ==========================================
+        function getOrientationKey() {
+            return window.innerWidth > window.innerHeight ? "landscape" : "portrait";
+        }
+
+        function getStorageKey() {
+            return `escapeGame_controlLayout_${getOrientationKey()}`;
+        }
+
+        function loadSavedControlLayout() {
+            let saved = null;
+            try {
+                const raw = localStorage.getItem(getStorageKey());
+                if (raw) saved = JSON.parse(raw);
+            } catch (e) {
+                saved = null;
+            }
+
+            customizableControls.forEach(el => {
+                const id = el.dataset.controlId;
+                const pos = (saved && saved[id]) ? saved[id] : { dx: 0, dy: 0 };
+                el.dataset.offsetX = pos.dx;
+                el.dataset.offsetY = pos.dy;
+                el.style.transform = `translate(${pos.dx}px, ${pos.dy}px)`;
+            });
+        }
+
+        function saveCurrentControlLayout() {
+            const data = {};
+            customizableControls.forEach(el => {
+                const id = el.dataset.controlId;
+                data[id] = {
+                    dx: parseFloat(el.dataset.offsetX || "0"),
+                    dy: parseFloat(el.dataset.offsetY || "0")
+                };
+            });
+            try {
+                localStorage.setItem(getStorageKey(), JSON.stringify(data));
+            } catch (e) {}
+        }
+
+        function openLayoutEditor(returnTo) {
+            layoutReturnScreen = returnTo;
+            isEditingLayout = true;
+
+            activeStickTouchId = null;
+            isMouseDraggingStick = false;
+            resetStick();
+
+            charSelectOverlay.style.display = "none";
+            pauseOverlay.style.display = "none";
+            layoutEditorBanner.style.display = "flex";
+
+            customizableControls.forEach(el => {
+                el.classList.add("editing-mode");
+            });
+        }
+
+        function closeLayoutEditor() {
+            isEditingLayout = false;
+            draggingControl = null;
+            draggingTouchId = null;
+
+            layoutEditorBanner.style.display = "none";
+            customizableControls.forEach(el => {
+                el.classList.remove("editing-mode");
+            });
+
+            if (layoutReturnScreen === "title") {
+                charSelectOverlay.style.display = "flex";
+            } else {
+                pauseOverlay.style.display = "flex";
+            }
+        }
+
+        openLayoutBtnFromTitle.addEventListener("click", () => openLayoutEditor("title"));
+        openLayoutBtnFromPause.addEventListener("click", () => openLayoutEditor("pause"));
+
+        resetLayoutBtn.addEventListener("click", () => {
+            customizableControls.forEach(el => {
+                el.dataset.offsetX = "0";
+                el.dataset.offsetY = "0";
+                el.style.transform = "translate(0px, 0px)";
+            });
+        });
+
+        saveLayoutBtn.addEventListener("click", () => {
+            saveCurrentControlLayout();
+            closeLayoutEditor();
+        });
+
+        window.addEventListener("resize", () => {
+            if (!isEditingLayout) {
+                loadSavedControlLayout();
+            }
+        });
+
+        let draggingControl = null;
+        let draggingTouchId = null;
+        let dragStartClientX = 0;
+        let dragStartClientY = 0;
+        let dragInitialOffsetX = 0;
+        let dragInitialOffsetY = 0;
+
+        function startControlDrag(el, clientX, clientY) {
+            draggingControl = el;
+            dragStartClientX = clientX;
+            dragStartClientY = clientY;
+            dragInitialOffsetX = parseFloat(el.dataset.offsetX || "0");
+            dragInitialOffsetY = parseFloat(el.dataset.offsetY || "0");
+        }
+
+        function moveControlDrag(clientX, clientY) {
+            if (!draggingControl) return;
+
+            let nextDx = dragInitialOffsetX + (clientX - dragStartClientX);
+            let nextDy = dragInitialOffsetY + (clientY - dragStartClientY);
+
+            draggingControl.style.transform = `translate(${nextDx}px, ${nextDy}px)`;
+            const rect = draggingControl.getBoundingClientRect();
+            const pad = 4;
+
+            if (rect.left < pad) nextDx += (pad - rect.left);
+            if (rect.right > window.innerWidth - pad) nextDx -= (rect.right - (window.innerWidth - pad));
+            if (rect.top < pad) nextDy += (pad - rect.top);
+            if (rect.bottom > window.innerHeight - pad) nextDy -= (rect.bottom - (window.innerHeight - pad));
+
+            draggingControl.dataset.offsetX = nextDx;
+            draggingControl.dataset.offsetY = nextDy;
+            draggingControl.style.transform = `translate(${nextDx}px, ${nextDy}px)`;
+        }
+
+        customizableControls.forEach(el => {
+            el.addEventListener("touchstart", function(e) {
+                if (!isEditingLayout) return;
+                e.preventDefault();
+                e.stopPropagation();
+                if (draggingControl === null && e.changedTouches.length > 0) {
+                    const touch = e.changedTouches[0];
+                    draggingTouchId = touch.identifier;
+                    startControlDrag(el, touch.clientX, touch.clientY);
+                }
+            }, { passive: false });
+
+            el.addEventListener("mousedown", function(e) {
+                if (!isEditingLayout) return;
+                e.preventDefault();
+                e.stopPropagation();
+                startControlDrag(el, e.clientX, e.clientY);
+            });
+        });
+
+        document.addEventListener("touchmove", function(e) {
+            if (!isEditingLayout || !draggingControl) return;
+            e.preventDefault();
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const touch = e.changedTouches[i];
+                if (touch.identifier === draggingTouchId) {
+                    moveControlDrag(touch.clientX, touch.clientY);
+                    break;
+                }
+            }
+        }, { passive: false });
+
+        function endControlTouchDrag(e) {
+            if (!isEditingLayout || !draggingControl) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === draggingTouchId) {
+                    draggingControl = null;
+                    draggingTouchId = null;
+                    break;
+                }
+            }
+        }
+        document.addEventListener("touchend", endControlTouchDrag, { passive: false });
+        document.addEventListener("touchcancel", endControlTouchDrag, { passive: false });
+
+        document.addEventListener("mousemove", function(e) {
+            if (!isEditingLayout || !draggingControl) return;
+            moveControlDrag(e.clientX, e.clientY);
+        });
+        document.addEventListener("mouseup", function() {
+            if (isEditingLayout && draggingControl) {
+                draggingControl = null;
+            }
+        });
+
+        // ==========================================
+        // キャラクター選択＆ゲーム進行
+        // ==========================================
+        function openCharacterSelect() {
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            if (countdownTimerId) clearInterval(countdownTimerId);
+
+            isSelectingChar = true;
+            isEditingLayout = false;
+            isGameOver = false;
+            isPaused = false;
+            isCountingDown = false;
+            isChargingBigBang = false;
+            pastWarpMark = null;
+            pastWarpEffect = null;
+            isShrunk = false;
+            shrinkEffect = null;
+            currentSize = baseSize;
+            moveAfterimages = [];
+
+            activeStickTouchId = null;
+            isMouseDraggingStick = false;
+            resetStick();
+
+            gameOverOverlay.style.display = "none";
+            pauseOverlay.style.display = "none";
+            countdownOverlay.style.display = "none";
+            layoutEditorBanner.style.display = "none";
+            charSelectOverlay.style.display = "flex";
+
+            x = 185; y = 185;
+            enemies = [];
+            pendingSpawns = [];
+            bigBangWave = null;
+            sleptFallWave = null;
+            draw();
+        }
+
+        function startWithCharacter(charType) {
+            selectedCharacter = charType;
+            isSelectingChar = false;
+            charSelectOverlay.style.display = "none";
+
+            btnSkill.classList.remove("purple", "teal", "mikero", "charging", "warp-ready", "shrink-active", "cooldown");
+            if (selectedCharacter === "orange") {
+                btnSkill.innerHTML = "BIG<br>BANG";
+            } else if (selectedCharacter === "purple") {
+                btnSkill.classList.add("purple");
+                btnSkill.innerHTML = "SLEPT<br>FALL";
+            } else if (selectedCharacter === "teal") {
+                btnSkill.classList.add("teal");
+                btnSkill.innerHTML = "PAST<br>WARP";
+            } else {
+                btnSkill.classList.add("mikero");
+                btnSkill.innerHTML = "SHRINK";
+            }
+
+            initGame();
+        }
+
+        selectOrangeBtn.addEventListener("click", () => startWithCharacter("orange"));
+        selectPurpleBtn.addEventListener("click", () => startWithCharacter("purple"));
+        selectTealBtn.addEventListener("click", () => startWithCharacter("teal"));
+        selectMikeroBtn.addEventListener("click", () => startWithCharacter("mikero"));
+        gameOverCharBtn.addEventListener("click", openCharacterSelect);
+        pauseCharBtn.addEventListener("click", openCharacterSelect);
+
+        // PCキーボード操作
+        document.addEventListener("keydown", function(event) {
+            if (isSelectingChar || isEditingLayout) return;
+
+            const keyLower = event.key.toLowerCase();
+
+            if (keyLower === "q") {
+                event.preventDefault();
+                if (isGameOver || isCountingDown) return;
+                if (!isPaused) {
+                    pauseGame();
+                } else {
+                    startResumeCountdown();
+                }
+                return;
+            }
+
+            if (isPaused || isCountingDown || isGameOver) return;
+
+            if (event.key in keys) {
+                event.preventDefault();
+                keys[event.key] = true;
+            }
+            if (event.code === "Space") {
+                event.preventDefault();
+                tryDash();
+            }
+            if (keyLower === "a" || keyLower === "s") {
+                event.preventDefault();
+                tryCharacterSkill();
+            }
+        });
+
+        document.addEventListener("keyup", function(event) {
+            if (event.key in keys) {
+                keys[event.key] = false;
+            }
+        });
+
+        // ポーズ処理
+        function pauseGame() {
+            if (isSelectingChar || isEditingLayout || isGameOver || isPaused || isCountingDown) return;
+            isPaused = true;
+            pausedAt = Date.now();
+
+            activeStickTouchId = null;
+            isMouseDraggingStick = false;
+            resetStick();
+
+            pauseOverlay.style.display = "flex";
+        }
+
+        // 再開前の3秒カウントダウン処理
+        function startResumeCountdown() {
+            if (!isPaused || isCountingDown || isEditingLayout) return;
+            isPaused = false;
+            isCountingDown = true;
+
+            pauseOverlay.style.display = "none";
+            countdownOverlay.style.display = "flex";
+
+            let count = 3;
+            countdownNumber.textContent = count;
+
+            if (countdownTimerId) clearInterval(countdownTimerId);
+            countdownTimerId = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    countdownNumber.textContent = count;
+                } else {
+                    clearInterval(countdownTimerId);
+                    countdownTimerId = null;
+                    countdownOverlay.style.display = "none";
+                    isCountingDown = false;
+
+                    const totalStoppedDuration = Date.now() - pausedAt;
+                    startTime += totalStoppedDuration;
+                    lastDashTime += totalStoppedDuration;
+                    lastBigBangStartTime += totalStoppedDuration;
+                    lastSleptFallTime += totalStoppedDuration;
+                    lastPastWarpEndTime += totalStoppedDuration;
+                    lastShrinkEndTime += totalStoppedDuration;
+                    lastAfterimageSpawnTime += totalStoppedDuration;
+
+                    if (isChargingBigBang) {
+                        bigBangChargeStartTime += totalStoppedDuration;
+                    }
+                    if (bigBangWave) {
+                        bigBangWave.startTime += totalStoppedDuration;
+                    }
+                    if (sleptFallWave) {
+                        sleptFallWave.startTime += totalStoppedDuration;
+                    }
+                    if (pastWarpMark) {
+                        pastWarpMark.markedAt += totalStoppedDuration;
+                    }
+                    if (pastWarpEffect) {
+                        pastWarpEffect.startTime += totalStoppedDuration;
+                    }
+                    if (isShrunk) {
+                        shrinkStartTime += totalStoppedDuration;
+                    }
+                    if (shrinkEffect) {
+                        shrinkEffect.startTime += totalStoppedDuration;
+                    }
+                    for (let i = 0; i < moveAfterimages.length; i++) {
+                        moveAfterimages[i].createdAt += totalStoppedDuration;
+                    }
+                    lastEnemySpawnAt += totalStoppedDuration;
+                    nextWarningTime += totalStoppedDuration;
+                    for (let i = 0; i < pendingSpawns.length; i++) {
+                        pendingSpawns[i].scheduledAt += totalStoppedDuration;
+                        pendingSpawns[i].spawnAt += totalStoppedDuration;
+                    }
+                    for (let i = 0; i < enemies.length; i++) {
+                        if (enemies[i].slowUntil > 0) {
+                            enemies[i].slowUntil += totalStoppedDuration;
+                        }
+                    }
+
+                    gameLoop();
+                }
+            }, 1000);
+        }
+
+        pauseBtn.addEventListener("click", function() {
+            if (isSelectingChar || isEditingLayout || isGameOver || isCountingDown) return;
+            if (!isPaused) {
+                pauseGame();
+            } else {
+                startResumeCountdown();
+            }
+        });
+
+        resumeBtn.addEventListener("click", function() {
+            startResumeCountdown();
+        });
+
+        // 円形スティックのドラッグ制御＆8方向判定
+        let activeStickTouchId = null;
+        let isMouseDraggingStick = false;
+
+        function resetStick() {
+            stickKnob.style.transform = "translate(0px, 0px)";
+            stickKnob.classList.remove("grabbing");
+            keys.ArrowUp = false;
+            keys.ArrowDown = false;
+            keys.ArrowLeft = false;
+            keys.ArrowRight = false;
+            dirZones.forEach(z => z.classList.remove("active"));
+        }
+
+        function updateStickPosition(clientX, clientY) {
+            if (isSelectingChar || isEditingLayout || isPaused || isCountingDown || isGameOver) return;
+
+            const rect = stickBase.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+
+            let dx = clientX - centerX;
+            let dy = clientY - centerY;
+            const distance = Math.hypot(dx, dy);
+
+            const maxRadius = (rect.width / 2) - 24;
+            if (distance > maxRadius) {
+                dx = (dx / distance) * maxRadius;
+                dy = (dy / distance) * maxRadius;
+            }
+
+            stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+
+            keys.ArrowUp = false;
+            keys.ArrowDown = false;
+            keys.ArrowLeft = false;
+            keys.ArrowRight = false;
+            dirZones.forEach(z => z.classList.remove("active"));
+
+            const deadZone = 14;
+            if (distance < deadZone) return;
+
+            const deg = Math.atan2(dy, dx) * (180 / Math.PI);
+
+            if (deg >= -22.5 && deg < 22.5) {
+                keys.ArrowRight = true;
+                document.getElementById("zone-R").classList.add("active");
+            } else if (deg >= 22.5 && deg < 67.5) {
+                keys.ArrowDown = true;
+                keys.ArrowRight = true;
+                document.getElementById("zone-DR").classList.add("active");
+            } else if (deg >= 67.5 && deg < 112.5) {
+                keys.ArrowDown = true;
+                document.getElementById("zone-D").classList.add("active");
+            } else if (deg >= 112.5 && deg < 157.5) {
+                keys.ArrowDown = true;
+                keys.ArrowLeft = true;
+                document.getElementById("zone-DL").classList.add("active");
+            } else if (deg >= 157.5 || deg < -157.5) {
+                keys.ArrowLeft = true;
+                document.getElementById("zone-L").classList.add("active");
+            } else if (deg >= -157.5 && deg < -112.5) {
+                keys.ArrowUp = true;
+                keys.ArrowLeft = true;
+                document.getElementById("zone-UL").classList.add("active");
+            } else if (deg >= -112.5 && deg < -67.5) {
+                keys.ArrowUp = true;
+                document.getElementById("zone-U").classList.add("active");
+            } else if (deg >= -67.5 && deg < -22.5) {
+                keys.ArrowUp = true;
+                keys.ArrowRight = true;
+                document.getElementById("zone-UR").classList.add("active");
+            }
+        }
+
+        stickBase.addEventListener("touchstart", function(e) {
+            if (isEditingLayout) return;
+            e.preventDefault();
+            if (isSelectingChar || isPaused || isCountingDown || isGameOver) return;
+            if (activeStickTouchId === null && e.changedTouches.length > 0) {
+                const touch = e.changedTouches[0];
+                activeStickTouchId = touch.identifier;
+                stickKnob.classList.add("grabbing");
+                updateStickPosition(touch.clientX, touch.clientY);
+            }
+        }, { passive: false });
+
+        stickBase.addEventListener("touchmove", function(e) {
+            if (isEditingLayout) return;
+            e.preventDefault();
+            if (isSelectingChar || isPaused || isCountingDown || isGameOver) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const touch = e.changedTouches[i];
+                if (touch.identifier === activeStickTouchId) {
+                    updateStickPosition(touch.clientX, touch.clientY);
+                    break;
+                }
+            }
+        }, { passive: false });
+
+        function handleStickTouchEnd(e) {
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === activeStickTouchId) {
+                    activeStickTouchId = null;
+                    resetStick();
+                    break;
+                }
+            }
+        }
+
+        stickBase.addEventListener("touchend", handleStickTouchEnd, { passive: false });
+        stickBase.addEventListener("touchcancel", handleStickTouchEnd, { passive: false });
+
+        stickBase.addEventListener("mousedown", function(e) {
+            if (isEditingLayout) return;
+            e.preventDefault();
+            if (isSelectingChar || isPaused || isCountingDown || isGameOver) return;
+            isMouseDraggingStick = true;
+            stickKnob.classList.add("grabbing");
+            updateStickPosition(e.clientX, e.clientY);
+        });
+        document.addEventListener("mousemove", function(e) {
+            if (!isMouseDraggingStick) return;
+            updateStickPosition(e.clientX, e.clientY);
+        });
+        document.addEventListener("mouseup", function() {
+            if (isMouseDraggingStick) {
+                isMouseDraggingStick = false;
+                resetStick();
+            }
+        });
+
+        btnDash.addEventListener("touchstart", function(e) {
+            if (isEditingLayout) return;
+            e.preventDefault();
+            if (!isSelectingChar && !isPaused && !isCountingDown && !isGameOver) tryDash();
+        }, { passive: false });
+
+        btnDash.addEventListener("mousedown", function(e) {
+            if (isEditingLayout) return;
+            e.preventDefault();
+            if (!isSelectingChar && !isPaused && !isCountingDown && !isGameOver) tryDash();
+        });
+
+        btnSkill.addEventListener("touchstart", function(e) {
+            if (isEditingLayout) return;
+            e.preventDefault();
+            if (!isSelectingChar && !isPaused && !isCountingDown && !isGameOver) tryCharacterSkill();
+        }, { passive: false });
+
+        btnSkill.addEventListener("mousedown", function(e) {
+            if (isEditingLayout) return;
+            e.preventDefault();
+            if (!isSelectingChar && !isPaused && !isCountingDown && !isGameOver) tryCharacterSkill();
+        });
+
+        continueBtn.addEventListener("click", function() {
+            initGame();
+        });
+
+        function getRandomSpawnPos() {
+            const margin = 10;
+            const side = Math.floor(Math.random() * 4);
+            let ex, ey;
+
+            if (side === 0) {
+                ex = margin + Math.random() * (canvas.width - enemySize - margin * 2);
+                ey = margin;
+            } else if (side === 1) {
+                ex = canvas.width - enemySize - margin;
+                ey = margin + Math.random() * (canvas.height - enemySize - margin * 2);
+            } else if (side === 2) {
+                ex = margin + Math.random() * (canvas.width - enemySize - margin * 2);
+                ey = canvas.height - enemySize - margin;
+            } else {
+                ex = margin;
+                ey = margin + Math.random() * (canvas.height - enemySize - margin * 2);
+            }
+            return { x: ex, y: ey };
+        }
+
+        // 本物の敵の出現予定時刻(realEnemySpawnAt)と、その1秒前の点滅予兆をセットで登録
+        function scheduleEnemySpawn(warningStartTime, realEnemySpawnAt) {
+            if (normalWavesUntilCorners <= 0) {
+                // 4つの角から同時出現し、次の4隅出現までに挟む通常出現回数を再抽選
+                const margin = 10;
+                const corners = [
+                    { x: margin, y: margin },
+                    { x: canvas.width - enemySize - margin, y: margin },
+                    { x: margin, y: canvas.height - enemySize - margin },
+                    { x: canvas.width - enemySize - margin, y: canvas.height - enemySize - margin }
+                ];
+                for (let i = 0; i < corners.length; i++) {
+                    pendingSpawns.push({
+                        x: corners[i].x,
+                        y: corners[i].y,
+                        scheduledAt: warningStartTime,
+                        spawnAt: realEnemySpawnAt
+                    });
+                }
+                normalWavesUntilCorners = rollNormalWavesBeforeCorners();
+            } else {
+                // 通常出現（ランダムな1辺から1体）
+                const pos = getRandomSpawnPos();
+                pendingSpawns.push({
+                    x: pos.x,
+                    y: pos.y,
+                    scheduledAt: warningStartTime,
+                    spawnAt: realEnemySpawnAt
+                });
+                normalWavesUntilCorners--;
+            }
+        }
+
+        function tryDash() {
+            if (isSelectingChar || isEditingLayout || isGameOver || isPaused || isCountingDown) return;
+            const now = Date.now();
+            if (now - lastDashTime < dashCooldownTime) return;
+
+            let dirX = 0; let dirY = 0;
+            if (keys.ArrowUp) dirY -= 1;
+            if (keys.ArrowDown) dirY += 1;
+            if (keys.ArrowLeft) dirX -= 1;
+            if (keys.ArrowRight) dirX += 1;
+
+            if (dirX === 0 && dirY === 0) return;
+
+            const length = Math.hypot(dirX, dirY);
+            dashDirX = dirX / length;
+            dashDirY = dirY / length;
+
+            dashFramesLeft = dashDuration;
+            dashSwirlAngle = 0;
+            lastDashTime = now;
+        }
+
+        function tryCharacterSkill() {
+            if (selectedCharacter === "orange") {
+                tryBigBang();
+            } else if (selectedCharacter === "purple") {
+                trySleptFall();
+            } else if (selectedCharacter === "teal") {
+                tryPastWarp();
+            } else if (selectedCharacter === "mikero") {
+                tryShrink();
+            }
+        }
+
+        function tryBigBang() {
+            if (isSelectingChar || isEditingLayout || isGameOver || isPaused || isCountingDown) return;
+            const now = Date.now();
+            if (isChargingBigBang) return;
+            if (now - lastBigBangStartTime < bigBangCooldownTime) return;
+
+            isChargingBigBang = true;
+            bigBangChargeStartTime = now;
+            lastBigBangStartTime = now;
+        }
+
+        function executeBigBang(now) {
+            isChargingBigBang = false;
+
+            const playerCenterX = x + currentSize / 2;
+            const playerCenterY = y + currentSize / 2;
+            const maxEnemyX = canvas.width - enemySize;
+            const maxEnemyY = canvas.height - enemySize;
+
+            for (let i = 0; i < enemies.length; i++) {
+                const enemy = enemies[i];
+                const enemyCenterX = enemy.x + enemySize / 2;
+                const enemyCenterY = enemy.y + enemySize / 2;
+
+                let dx = enemyCenterX - playerCenterX;
+                let dy = enemyCenterY - playerCenterY;
+
+                if (dx === 0 && dy === 0) {
+                    const angle = Math.random() * Math.PI * 2;
+                    dx = Math.cos(angle);
+                    dy = Math.sin(angle);
+                }
+
+                let tX = Infinity;
+                if (dx > 0) {
+                    tX = (maxEnemyX - enemy.x) / dx;
+                } else if (dx < 0) {
+                    tX = (0 - enemy.x) / dx;
+                }
+
+                let tY = Infinity;
+                if (dy > 0) {
+                    tY = (maxEnemyY - enemy.y) / dy;
+                } else if (dy < 0) {
+                    tY = (0 - enemy.y) / dy;
+                }
+
+                const t = Math.max(0, Math.min(tX, tY));
+                const targetX = Math.max(0, Math.min(maxEnemyX, enemy.x + dx * t));
+                const targetY = Math.max(0, Math.min(maxEnemyY, enemy.y + dy * t));
+
+                enemy.knockback = {
+                    startX: enemy.x,
+                    startY: enemy.y,
+                    prevX: enemy.x,
+                    prevY: enemy.y,
+                    targetX: targetX,
+                    targetY: targetY,
+                    elapsedFrames: 0,
+                    totalFrames: bigBangKnockbackFrames
+                };
+            }
+
+            bigBangWave = {
+                x: playerCenterX,
+                y: playerCenterY,
+                startTime: now
+            };
+        }
+
+        function trySleptFall() {
+            if (isSelectingChar || isEditingLayout || isGameOver || isPaused || isCountingDown) return;
+            const now = Date.now();
+            if (now - lastSleptFallTime < sleptFallCooldownTime) return;
+
+            lastSleptFallTime = now;
+            const playerCenterX = x + currentSize / 2;
+            const playerCenterY = y + currentSize / 2;
+
+            for (let i = 0; i < enemies.length; i++) {
+                const enemy = enemies[i];
+                const enemyCenterX = enemy.x + enemySize / 2;
+                const enemyCenterY = enemy.y + enemySize / 2;
+                const dist = Math.hypot(enemyCenterX - playerCenterX, enemyCenterY - playerCenterY);
+
+                if (dist <= sleptFallRadius + enemySize / 2) {
+                    enemy.slowUntil = now + sleptFallSlowDuration;
+                }
+            }
+
+            sleptFallWave = {
+                x: playerCenterX,
+                y: playerCenterY,
+                startTime: now
+            };
+        }
+
+        function tryPastWarp() {
+            if (isSelectingChar || isEditingLayout || isGameOver || isPaused || isCountingDown) return;
+            const now = Date.now();
+
+            if (pastWarpMark && (now - pastWarpMark.markedAt < pastWarpMarkDuration)) {
+                const fromCenterX = x + currentSize / 2;
+                const fromCenterY = y + currentSize / 2;
+
+                x = pastWarpMark.x;
+                y = pastWarpMark.y;
+                dashFramesLeft = 0;
+
+                pastWarpEffect = {
+                    fromX: fromCenterX,
+                    fromY: fromCenterY,
+                    toX: x + currentSize / 2,
+                    toY: y + currentSize / 2,
+                    startTime: now
+                };
+
+                pastWarpMark = null;
+                lastPastWarpEndTime = now;
+                return;
+            }
+
+            if (now - lastPastWarpEndTime < pastWarpCooldownTime) return;
+
+            pastWarpMark = {
+                x: x,
+                y: y,
+                markedAt: now
+            };
+        }
+
+        function tryShrink() {
+            if (isSelectingChar || isEditingLayout || isGameOver || isPaused || isCountingDown) return;
+            const now = Date.now();
+            if (isShrunk) return;
+            if (now - lastShrinkEndTime < shrinkCooldownTime) return;
+
+            const centerX = x + currentSize / 2;
+            const centerY = y + currentSize / 2;
+
+            isShrunk = true;
+            shrinkStartTime = now;
+            currentSize = baseSize * shrinkScale;
+            x = centerX - currentSize / 2;
+            y = centerY - currentSize / 2;
+
+            shrinkEffect = {
+                x: centerX,
+                y: centerY,
+                startTime: now,
+                expanding: false
+            };
+        }
+
+        function endShrink(now) {
+            if (!isShrunk) return;
+            const centerX = x + currentSize / 2;
+            const centerY = y + currentSize / 2;
+
+            isShrunk = false;
+            lastShrinkEndTime = now;
+            currentSize = baseSize;
+            x = Math.max(0, Math.min(canvas.width - currentSize, centerX - currentSize / 2));
+            y = Math.max(0, Math.min(canvas.height - currentSize, centerY - currentSize / 2));
+
+            shrinkEffect = {
+                x: x + currentSize / 2,
+                y: y + currentSize / 2,
+                startTime: now,
+                expanding: true
+            };
+        }
+
+        function updateUI(now) {
+            elapsedSeconds = (now - startTime) / 1000;
+            timeStatusEl.textContent = `生存: ${elapsedSeconds.toFixed(1)} 秒`;
+
+            const dashElapsed = now - lastDashTime;
+            if (dashElapsed >= dashCooldownTime) {
+                dashStatusEl.textContent = "ダッシュ: OK!";
+                dashStatusEl.style.color = "#007bff";
+                btnDash.classList.remove("cooldown");
+            } else {
+                const remaining = ((dashCooldownTime - dashElapsed) / 1000).toFixed(1);
+                dashStatusEl.textContent = `ダッシュ: ${remaining}s`;
+                dashStatusEl.style.color = "#888";
+                btnDash.classList.add("cooldown");
+            }
+
+            if (selectedCharacter === "orange") {
+                btnSkill.classList.remove("warp-ready", "shrink-active");
+                if (isChargingBigBang) {
+                    const chargeLeft = Math.max(0, (bigBangChargeDuration - (now - bigBangChargeStartTime)) / 1000).toFixed(1);
+                    skillStatusEl.textContent = `溜め中: ${chargeLeft}s`;
+                    skillStatusEl.style.color = "#d97706";
+                    btnSkill.classList.remove("cooldown");
+                    btnSkill.classList.add("charging");
+                } else {
+                    btnSkill.classList.remove("charging");
+                    const bbElapsed = now - lastBigBangStartTime;
+                    if (bbElapsed >= bigBangCooldownTime) {
+                        skillStatusEl.textContent = "ビッグバン: OK!";
+                        skillStatusEl.style.color = "#ff6b00";
+                        btnSkill.classList.remove("cooldown");
+                    } else {
+                        const remaining = ((bigBangCooldownTime - bbElapsed) / 1000).toFixed(1);
+                        skillStatusEl.textContent = `ビッグバン: ${remaining}s`;
+                        skillStatusEl.style.color = "#888";
+                        btnSkill.classList.add("cooldown");
+                    }
+                }
+            } else if (selectedCharacter === "purple") {
+                btnSkill.classList.remove("charging", "warp-ready", "shrink-active");
+                const sfElapsed = now - lastSleptFallTime;
+                if (sfElapsed >= sleptFallCooldownTime) {
+                    skillStatusEl.textContent = "Slept Fall: OK!";
+                    skillStatusEl.style.color = "#7b2cbf";
+                    btnSkill.classList.remove("cooldown");
+                } else {
+                    const remaining = ((sleptFallCooldownTime - sfElapsed) / 1000).toFixed(1);
+                    skillStatusEl.textContent = `Slept: ${remaining}s`;
+                    skillStatusEl.style.color = "#888";
+                    btnSkill.classList.add("cooldown");
+                }
+            } else if (selectedCharacter === "teal") {
+                btnSkill.classList.remove("charging", "shrink-active");
+                if (pastWarpMark) {
+                    const markLeft = Math.max(0, (pastWarpMarkDuration - (now - pastWarpMark.markedAt)) / 1000).toFixed(1);
+                    skillStatusEl.textContent = `帰還可能: ${markLeft}s`;
+                    skillStatusEl.style.color = "#2b7a78";
+                    btnSkill.classList.remove("cooldown");
+                    btnSkill.classList.add("warp-ready");
+                    btnSkill.innerHTML = "WARP!<br>(" + markLeft + "s)";
+                } else {
+                    btnSkill.classList.remove("warp-ready");
+                    btnSkill.innerHTML = "PAST<br>WARP";
+                    const pwElapsed = now - lastPastWarpEndTime;
+                    if (pwElapsed >= pastWarpCooldownTime) {
+                        skillStatusEl.textContent = "PAST WARP: OK!";
+                        skillStatusEl.style.color = "#3d7a7a";
+                        btnSkill.classList.remove("cooldown");
+                    } else {
+                        const remaining = ((pastWarpCooldownTime - pwElapsed) / 1000).toFixed(1);
+                        skillStatusEl.textContent = `WARP: ${remaining}s`;
+                        skillStatusEl.style.color = "#888";
+                        btnSkill.classList.add("cooldown");
+                    }
+                }
+            } else {
+                btnSkill.classList.remove("charging", "warp-ready");
+                if (isShrunk) {
+                    const shrinkLeft = Math.max(0, (shrinkDuration - (now - shrinkStartTime)) / 1000).toFixed(1);
+                    skillStatusEl.textContent = `縮小中: ${shrinkLeft}s`;
+                    skillStatusEl.style.color = "#008b89";
+                    btnSkill.classList.remove("cooldown");
+                    btnSkill.classList.add("shrink-active");
+                    btnSkill.innerHTML = "MINI<br>(" + shrinkLeft + "s)";
+                } else {
+                    btnSkill.classList.remove("shrink-active");
+                    btnSkill.innerHTML = "SHRINK";
+                    const skElapsed = now - lastShrinkEndTime;
+                    if (skElapsed >= shrinkCooldownTime) {
+                        skillStatusEl.textContent = "SHRINK: OK!";
+                        skillStatusEl.style.color = "#009996";
+                        btnSkill.classList.remove("cooldown");
+                    } else {
+                        const remaining = ((shrinkCooldownTime - skElapsed) / 1000).toFixed(1);
+                        skillStatusEl.textContent = `SHRINK: ${remaining}s`;
+                        skillStatusEl.style.color = "#888";
+                        btnSkill.classList.add("cooldown");
+                    }
+                }
+            }
+        }
+
+        function update() {
+            const now = Date.now();
+
+            if (pastWarpMark && (now - pastWarpMark.markedAt >= pastWarpMarkDuration)) {
+                pastWarpMark = null;
+                lastPastWarpEndTime = now;
+            }
+
+            if (isChargingBigBang && now - bigBangChargeStartTime >= bigBangChargeDuration) {
+                executeBigBang(now);
+            }
+
+            if (isShrunk && now - shrinkStartTime >= shrinkDuration) {
+                endShrink(now);
+            }
+
+            const speedMultiplier = isChargingBigBang ? bigBangSlowMultiplier : 1.0;
+            const prevX = x;
+            const prevY = y;
+
+            if (dashFramesLeft > 0) {
+                x += dashDirX * dashSpeed * speedMultiplier;
+                y += dashDirY * dashSpeed * speedMultiplier;
+                dashFramesLeft--;
+                dashSwirlAngle += 0.75;
+            } else {
+                let moveX = 0;
+                let moveY = 0;
+                if (keys.ArrowUp) moveY -= 1;
+                if (keys.ArrowDown) moveY += 1;
+                if (keys.ArrowLeft) moveX -= 1;
+                if (keys.ArrowRight) moveX += 1;
+
+                if (moveX !== 0 || moveY !== 0) {
+                    const len = Math.hypot(moveX, moveY);
+                    x += (moveX / len) * speed * speedMultiplier;
+                    y += (moveY / len) * speed * speedMultiplier;
+                }
+            }
+
+            if (x < 0) x = 0;
+            if (x + currentSize > canvas.width) x = canvas.width - currentSize;
+            if (y < 0) y = 0;
+            if (y + currentSize > canvas.height) y = canvas.height - currentSize;
+
+            // 通常移動時に残像クローンを生成
+            const movedDist = Math.hypot(x - prevX, y - prevY);
+            if (dashFramesLeft === 0 && movedDist > 0.1 && (now - lastAfterimageSpawnTime >= afterimageSpawnInterval)) {
+                moveAfterimages.push({
+                    x: prevX,
+                    y: prevY,
+                    size: currentSize,
+                    createdAt: now,
+                    rgb: getCharacterRGB(selectedCharacter)
+                });
+                lastAfterimageSpawnTime = now;
+            }
+
+            for (let i = moveAfterimages.length - 1; i >= 0; i--) {
+                if (now - moveAfterimages[i].createdAt >= afterimageLifetime) {
+                    moveAfterimages.splice(i, 1);
+                }
+            }
+
+            // 本物の敵出現時刻の1秒前（nextWarningTime）に達したら点滅ガイドを開始し、次の出現間隔を抽選
+            while (now >= nextWarningTime) {
+                const realEnemySpawnAt = nextWarningTime + spawnWarningDuration;
+                scheduleEnemySpawn(nextWarningTime, realEnemySpawnAt);
+                lastEnemySpawnAt = realEnemySpawnAt;
+
+                const nextInterval = rollNextRealEnemyInterval();
+                nextWarningTime = lastEnemySpawnAt + nextInterval - spawnWarningDuration;
+            }
+
+            // 本物の敵の出現予定時刻(spawnAt)に達したら実体を出現させる
+            for (let i = pendingSpawns.length - 1; i >= 0; i--) {
+                const pending = pendingSpawns[i];
+                if (now >= pending.spawnAt) {
+                    enemies.push({ x: pending.x, y: pending.y, knockback: null, slowUntil: 0 });
+                    pendingSpawns.splice(i, 1);
+                }
+            }
+
+            for (let i = 0; i < enemies.length; i++) {
+                const enemy = enemies[i];
+
+                if (enemy.knockback) {
+                    const kb = enemy.knockback;
+                    kb.prevX = enemy.x;
+                    kb.prevY = enemy.y;
+                    kb.elapsedFrames++;
+
+                    const progress = Math.min(1, kb.elapsedFrames / kb.totalFrames);
+                    const easeOut = 1 - Math.pow(1 - progress, 3);
+
+                    enemy.x = kb.startX + (kb.targetX - kb.startX) * easeOut;
+                    enemy.y = kb.startY + (kb.targetY - kb.startY) * easeOut;
+
+                    if (kb.elapsedFrames >= kb.totalFrames) {
+                        enemy.x = kb.targetX;
+                        enemy.y = kb.targetY;
+                        enemy.knockback = null;
+                    }
+                    continue;
+                }
+
+                const isSlowed = now < enemy.slowUntil;
+                const currentEnemySpeed = isSlowed ? enemySpeed * sleptFallSpeedMultiplier : enemySpeed;
+
+                const playerCenterX = x + currentSize / 2;
+                const playerCenterY = y + currentSize / 2;
+                const enemyCenterX = enemy.x + enemySize / 2;
+                const enemyCenterY = enemy.y + enemySize / 2;
+
+                const dx = playerCenterX - enemyCenterX;
+                const dy = playerCenterY - enemyCenterY;
+                const distance = Math.hypot(dx, dy);
+
+                if (distance > 0) {
+                    enemy.x += (dx / distance) * currentEnemySpeed;
+                    enemy.y += (dy / distance) * currentEnemySpeed;
+                }
+
+                if (x < enemy.x + enemySize && x + currentSize > enemy.x &&
+                    y < enemy.y + enemySize && y + currentSize > enemy.y) {
+                    triggerGameOver();
+                    return;
+                }
+            }
+
+            updateUI(now);
+        }
+
+        function drawJaggedWave(cx, cy, baseRadius, spikes, jaggedness, alpha) {
+            ctx.save();
+            ctx.beginPath();
+            const totalPoints = spikes * 2;
+            for (let i = 0; i <= totalPoints; i++) {
+                const angle = (i / totalPoints) * Math.PI * 2;
+                const r = (i % 2 === 0) ? baseRadius + jaggedness : Math.max(0, baseRadius - jaggedness);
+                const px = cx + Math.cos(angle) * r;
+                const py = cy + Math.sin(angle) * r;
+                if (i === 0) {
+                    ctx.moveTo(px, py);
+                } else {
+                    ctx.lineTo(px, py);
+                }
+            }
+            ctx.closePath();
+            ctx.fillStyle = `rgba(255, 190, 0, ${alpha * 0.25})`;
+            ctx.fill();
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = `rgba(255, 107, 0, ${alpha})`;
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawDashSwirl(cx, cy, rgb, baseAngle) {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(baseAngle);
+
+            ctx.beginPath();
+            ctx.arc(0, 0, 56, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.16)`;
+            ctx.fill();
+
+            const arms = 3;
+            for (let arm = 0; arm < arms; arm++) {
+                ctx.beginPath();
+                const armOffset = (arm * Math.PI * 2) / arms;
+                const steps = 48;
+                for (let s = 0; s <= steps; s++) {
+                    const t = s / steps;
+                    const angle = armOffset + t * Math.PI * 2.8;
+                    const radius = 8 + t * 64;
+                    const sx = Math.cos(angle) * radius;
+                    const sy = Math.sin(angle) * radius;
+                    if (s === 0) {
+                        ctx.moveTo(sx, sy);
+                    } else {
+                        ctx.lineTo(sx, sy);
+                    }
+                }
+                ctx.strokeStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.5)`;
+                ctx.lineWidth = 6;
+                ctx.lineCap = "round";
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        function draw(renderTime = Date.now()) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Slept Fall 発動時の円形範囲エフェクト
+            if (sleptFallWave) {
+                const waveElapsed = renderTime - sleptFallWave.startTime;
+                if (waveElapsed < sleptFallWaveDuration) {
+                    const progress = waveElapsed / sleptFallWaveDuration;
+                    const alpha = 1 - progress;
+
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(sleptFallWave.x, sleptFallWave.y, sleptFallRadius, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(123, 44, 191, ${alpha * 0.22})`;
+                    ctx.fill();
+                    ctx.lineWidth = 3;
+                    ctx.strokeStyle = `rgba(123, 44, 191, ${alpha * 0.9})`;
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.arc(sleptFallWave.x, sleptFallWave.y, sleptFallRadius * progress, 0, Math.PI * 2);
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = `rgba(157, 78, 221, ${alpha * 0.75})`;
+                    ctx.stroke();
+                    ctx.restore();
+                } else {
+                    sleptFallWave = null;
+                }
+            }
+
+            // PAST WARP マーク中の位置表示（3秒間表示）
+            if (pastWarpMark) {
+                const elapsed = renderTime - pastWarpMark.markedAt;
+                const remainRatio = Math.max(0, 1 - elapsed / pastWarpMarkDuration);
+                const markCenterX = pastWarpMark.x + baseSize / 2;
+                const markCenterY = pastWarpMark.y + baseSize / 2;
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(x + currentSize / 2, y + currentSize / 2);
+                ctx.lineTo(markCenterX, markCenterY);
+                ctx.strokeStyle = "rgba(61, 122, 122, 0.35)";
+                ctx.lineWidth = 2;
+                ctx.setLineDash([4, 4]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = "rgba(61, 122, 122, 0.28)";
+                ctx.fillRect(pastWarpMark.x, pastWarpMark.y, baseSize, baseSize);
+                ctx.strokeStyle = "#3d7a7a";
+                ctx.lineWidth = 2;
+                ctx.strokeRect(pastWarpMark.x, pastWarpMark.y, baseSize, baseSize);
+
+                ctx.beginPath();
+                ctx.arc(markCenterX, markCenterY, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remainRatio);
+                ctx.strokeStyle = "#2b7a78";
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // PAST WARP テレポート発動時の軌跡エフェクト
+            if (pastWarpEffect) {
+                const effectElapsed = renderTime - pastWarpEffect.startTime;
+                if (effectElapsed < pastWarpEffectDuration) {
+                    const alpha = 1 - effectElapsed / pastWarpEffectDuration;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(pastWarpEffect.fromX, pastWarpEffect.fromY);
+                    ctx.lineTo(pastWarpEffect.toX, pastWarpEffect.toY);
+                    ctx.strokeStyle = `rgba(92, 164, 169, ${alpha})`;
+                    ctx.lineWidth = 5;
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.arc(pastWarpEffect.toX, pastWarpEffect.toY, 28 * (1 - alpha) + 10, 0, Math.PI * 2);
+                    ctx.strokeStyle = `rgba(61, 122, 122, ${alpha})`;
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                    ctx.restore();
+                } else {
+                    pastWarpEffect = null;
+                }
+            }
+
+            // Mikero SHRINK 発動／解除時のリングエフェクト
+            if (shrinkEffect) {
+                const effectElapsed = renderTime - shrinkEffect.startTime;
+                if (effectElapsed < shrinkEffectDuration) {
+                    const progress = effectElapsed / shrinkEffectDuration;
+                    const alpha = 1 - progress;
+                    const radius = shrinkEffect.expanding
+                        ? 10 + progress * 28
+                        : 38 * (1 - progress) + 8;
+
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(shrinkEffect.x, shrinkEffect.y, radius, 0, Math.PI * 2);
+                    ctx.strokeStyle = `rgba(0, 210, 206, ${alpha})`;
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                    ctx.restore();
+                } else {
+                    shrinkEffect = null;
+                }
+            }
+
+            // 通常移動時の残像クローン描画
+            for (let i = 0; i < moveAfterimages.length; i++) {
+                const img = moveAfterimages[i];
+                const age = renderTime - img.createdAt;
+                if (age >= 0 && age < afterimageLifetime) {
+                    const progress = age / afterimageLifetime;
+                    const scale = 1 - progress * 0.65;
+                    const alpha = 0.42 * (1 - progress);
+
+                    const imgBaseSize = img.size || baseSize;
+                    const cloneSize = imgBaseSize * scale;
+                    const offset = (imgBaseSize - cloneSize) / 2;
+
+                    ctx.save();
+                    ctx.fillStyle = `rgba(${img.rgb.r}, ${img.rgb.g}, ${img.rgb.b}, ${alpha})`;
+                    ctx.fillRect(img.x + offset, img.y + offset, cloneSize, cloneSize);
+                    ctx.restore();
+                }
+            }
+
+            // ダッシュ時の各キャラクターカラーの半透明うずまきエフェクト
+            if (dashFramesLeft > 0) {
+                drawDashSwirl(x + currentSize / 2, y + currentSize / 2, getCharacterRGB(selectedCharacter), dashSwirlAngle);
+            }
+
+            // ビッグバン溜め中の収束リングエフェクト
+            if (isChargingBigBang) {
+                const progress = Math.min(1, (renderTime - bigBangChargeStartTime) / bigBangChargeDuration);
+                const chargeRadius = 55 * (1 - progress) + 18;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(x + currentSize / 2, y + currentSize / 2, chargeRadius, 0, Math.PI * 2);
+                ctx.strokeStyle = "rgba(255, 140, 0, 0.85)";
+                ctx.lineWidth = 3;
+                ctx.setLineDash([6, 4]);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 選択したキャラクターに応じたプレイヤー描画
+            if (selectedCharacter === "orange") {
+                if (dashFramesLeft > 0) {
+                    ctx.fillStyle = "#ffa64d";
+                } else {
+                    ctx.fillStyle = isChargingBigBang ? "#ffb703" : "#ff6b00";
+                }
+            } else if (selectedCharacter === "purple") {
+                ctx.fillStyle = (dashFramesLeft > 0) ? "#b565f2" : "#7b2cbf";
+            } else if (selectedCharacter === "teal") {
+                ctx.fillStyle = (dashFramesLeft > 0) ? "#6db3b3" : "#3d7a7a";
+            } else {
+                ctx.fillStyle = (dashFramesLeft > 0) ? "#99fffd" : "#00fffb";
+            }
+            ctx.fillRect(x, y, currentSize, currentSize);
+            ctx.strokeStyle = "#222";
+            ctx.lineWidth = isShrunk ? 1.2 : 1.5;
+            ctx.strokeRect(x, y, currentSize, currentSize);
+
+            // 点滅処理（出現予兆：本物の敵が出る1秒前から半透明点滅ガイドを表示）
+            for (let i = 0; i < pendingSpawns.length; i++) {
+                const pending = pendingSpawns[i];
+                const elapsed = renderTime - pending.scheduledAt;
+
+                if ((elapsed >= 0 && elapsed < 250) || (elapsed >= 500 && elapsed < 750)) {
+                    ctx.fillStyle = "rgba(255, 0, 0, 0.35)";
+                    ctx.fillRect(pending.x, pending.y, enemySize, enemySize);
+
+                    ctx.strokeStyle = "red";
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(pending.x, pending.y, enemySize, enemySize);
+                }
+            }
+
+            // 本物の敵
+            for (let i = 0; i < enemies.length; i++) {
+                const enemy = enemies[i];
+                if (enemy.knockback) {
+                    ctx.fillStyle = "rgba(255, 100, 100, 0.35)";
+                    ctx.fillRect(enemy.knockback.prevX, enemy.knockback.prevY, enemySize, enemySize);
+                }
+
+                const isSlowed = renderTime < enemy.slowUntil;
+                ctx.fillStyle = isSlowed ? "#7b2cbf" : "red";
+                ctx.fillRect(enemy.x, enemy.y, enemySize, enemySize);
+
+                if (isSlowed) {
+                    ctx.strokeStyle = "#e0aaff";
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(enemy.x + 1, enemy.y + 1, enemySize - 2, enemySize - 2);
+                }
+            }
+
+            // ビッグバン発動時の円形ギザギザ衝撃波エフェクト
+            if (bigBangWave) {
+                const waveElapsed = renderTime - bigBangWave.startTime;
+                if (waveElapsed < bigBangWaveDuration) {
+                    const progress = waveElapsed / bigBangWaveDuration;
+                    const maxRadius = 460;
+                    const currentRadius = 25 + progress * maxRadius;
+                    const alpha = 1 - progress;
+                    drawJaggedWave(bigBangWave.x, bigBangWave.y, currentRadius, 24, 16, alpha);
+                    if (currentRadius > 45) {
+                        drawJaggedWave(bigBangWave.x, bigBangWave.y, currentRadius * 0.72, 18, 10, alpha * 0.75);
+                    }
+                } else {
+                    bigBangWave = null;
+                }
+            }
+        }
+
+        function triggerGameOver() {
+            isGameOver = true;
+            isChargingBigBang = false;
+            pastWarpMark = null;
+            isShrunk = false;
+            activeStickTouchId = null;
+            isMouseDraggingStick = false;
+            resetStick();
+            finalTimeText.textContent = `生き延びた時間: ${elapsedSeconds.toFixed(1)} 秒`;
+            gameOverOverlay.style.display = "flex";
+        }
+
+        function gameLoop() {
+            if (!isSelectingChar && !isEditingLayout && !isGameOver && !isPaused && !isCountingDown) {
+                update();
+                draw();
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function initGame() {
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            if (countdownTimerId) clearInterval(countdownTimerId);
+
+            const now = Date.now();
+            currentSize = baseSize;
+            x = 185; y = 185;
+            dashFramesLeft = 0;
+            lastDashTime = now - dashCooldownTime;
+
+            moveAfterimages = [];
+            lastAfterimageSpawnTime = 0;
+            dashSwirlAngle = 0;
+
+            lastBigBangStartTime = now - bigBangCooldownTime;
+            isChargingBigBang = false;
+            bigBangChargeStartTime = 0;
+            bigBangWave = null;
+
+            lastSleptFallTime = now - sleptFallCooldownTime;
+            sleptFallWave = null;
+
+            lastPastWarpEndTime = now - pastWarpCooldownTime;
+            pastWarpMark = null;
+            pastWarpEffect = null;
+
+            lastShrinkEndTime = now - shrinkCooldownTime;
+            isShrunk = false;
+            shrinkStartTime = 0;
+            shrinkEffect = null;
+
+            enemies = [];
+            pendingSpawns = [];
+
+            // 開始直後に最初の敵を1体出現させ、次の4隅出現までの通常回数を抽選
+            const firstPos = getRandomSpawnPos();
+            enemies.push({ x: firstPos.x, y: firstPos.y, knockback: null, slowUntil: 0 });
+            lastEnemySpawnAt = now;
+            normalWavesUntilCorners = rollNormalWavesBeforeCorners();
+
+            // 次の本物の敵出現間隔を抽選し、その1秒前を点滅予兆開始時刻に設定
+            const firstInterval = rollNextRealEnemyInterval();
+            nextWarningTime = lastEnemySpawnAt + firstInterval - spawnWarningDuration;
+
+            startTime = now;
+            elapsedSeconds = 0;
+            isGameOver = false;
+            isPaused = false;
+            isCountingDown = false;
+
+            activeStickTouchId = null;
+            isMouseDraggingStick = false;
+            resetStick();
+
+            gameOverOverlay.style.display = "none";
+            pauseOverlay.style.display = "none";
+            countdownOverlay.style.display = "none";
+            gameLoop();
+        }
+
+        loadSavedControlLayout();
+        openCharacterSelect();
+    </script>
+
+</body>
+</html>
