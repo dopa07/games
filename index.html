@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>マイゲーム一覧</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            background-color: #141820;
+            color: #ffffff;
+            margin: 0;
+            padding: 32px 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100dvh;
+            box-sizing: border-box;
+        }
+        h1 {
+            font-size: 26px;
+            margin: 0 0 8px 0;
+        }
+        p.sub {
+            font-size: 14px;
+            color: #adb5bd;
+            margin: 0 0 28px 0;
+        }
+        .game-list {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            width: 100%;
+            max-width: 420px;
+        }
+        .game-card {
+            display: block;
+            text-decoration: none;
+            color: #ffffff;
+            background-color: #2b303a;
+            border: 2px solid #495057;
+            border-radius: 12px;
+            padding: 18px 20px;
+            transition: transform 0.12s, border-color 0.12s, background-color 0.12s;
+        }
+        .game-card:hover, .game-card:active {
+            transform: scale(1.02);
+            background-color: #343a46;
+            border-color: #00fffb;
+        }
+        .game-title {
+            font-size: 18px;
+            font-weight: bold;
+            margin: 0 0 6px 0;
+            color: #00fffb;
+        }
+        .game-desc {
+            font-size: 13px;
+            color: #dee2e6;
+            margin: 0;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🎮 ゲーム一覧</h1>
+    <p class="sub">遊びたいゲームを選んでください</p>
+
+    <div class="game-list">
+        <!-- 1つ目のゲーム -->
+        <a href="./escape-game/" class="game-card">
+            <div class="game-title">敵から逃げるゲーム</div>
+            <p class="game-desc">特殊技を持つ4人のキャラから選んで、追ってくる敵から逃げ続けよう！</p>
+        </a>
+
+        <!-- 2つ目のゲームを追加したいときは、上の <a>〜</a> をコピペして書き換えるだけ -->
+        <!--
+        <a href="./next-game/" class="game-card">
+            <div class="game-title">次のゲームのタイトル</div>
+            <p class="game-desc">ここに簡単な説明文を書きます。</p>
+        </a>
+        -->
+    </div>
+
+</body>
+</html>
