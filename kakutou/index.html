@@ -1,0 +1,2601 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D格闘ゲーム プロトタイプ - AIレベル1〜8対応</title>
+    <!-- Tailwind CSSの読み込み -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@500;700;900&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0f172a;
+            font-family: 'M PLUS 1p', sans-serif;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .font-tech {
+            font-family: 'Orbitron', sans-serif;
+        }
+        /* キーキャップ風デザイン */
+        .key-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 28px;
+            height: 28px;
+            padding: 0 8px;
+            background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+            border: 1px solid #475569;
+            border-bottom-width: 3px;
+            border-radius: 6px;
+            color: #f8fafc;
+            font-weight: 700;
+            font-size: 0.85rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+            transition: transform 0.05s, border-bottom-width 0.05s, background 0.1s;
+        }
+        .key-badge.active {
+            transform: translateY(2px);
+            border-bottom-width: 1px;
+            background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+            border-color: #fca5a5;
+        }
+        .key-badge.attack-punch.active {
+            background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+            border-color: #bae6fd;
+        }
+        .key-badge.attack-kick.active {
+            background: linear-gradient(180deg, #f97316 0%, #c2410c 100%);
+            border-color: #fed7aa;
+        }
+        .key-badge.attack-fire.active {
+            background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%);
+            border-color: #fef08a;
+        }
+        .key-badge.parry-key.active {
+            background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+            border-color: #6ee7b7;
+        }
+        .key-badge.attack-sp.active {
+            background: linear-gradient(180deg, #facc15 0%, #ca8a04 100%);
+            border-color: #fef08a;
+            color: #0f172a;
+        }
+        /* タッチ操作用ボタン */
+        .touch-btn {
+            background: rgba(30, 41, 59, 0.75);
+            backdrop-filter: blur(4px);
+            border: 2px solid rgba(148, 163, 184, 0.45);
+            border-radius: 50%;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: manipulation;
+            transition: background 0.1s, transform 0.1s;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+        }
+        .touch-btn:active, .touch-btn.pressed {
+            background: rgba(239, 68, 68, 0.85);
+            border-color: #fca5a5;
+            transform: scale(0.92);
+        }
+        .touch-btn.punch-btn:active, .touch-btn.punch-btn.pressed {
+            background: rgba(2, 132, 199, 0.9);
+            border-color: #7dd3fc;
+        }
+        .touch-btn.kick-btn:active, .touch-btn.kick-btn.pressed {
+            background: rgba(234, 88, 12, 0.9);
+            border-color: #fdba74;
+        }
+        .touch-btn.fire-btn:active, .touch-btn.fire-btn.pressed {
+            background: rgba(220, 38, 38, 0.92);
+            border-color: #fef08a;
+        }
+        .touch-btn.parry-btn:active, .touch-btn.parry-btn.pressed {
+            background: rgba(16, 185, 129, 0.9);
+            border-color: #6ee7b7;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- メインゲーム描画用Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 上部UI：格闘ゲーム風HUD & デバッグステータス -->
+    <div class="absolute top-0 left-0 right-0 p-3 sm:p-4 pointer-events-none flex flex-col gap-2">
+        <!-- 上段：1Pバー + VS + 2Pバー（大きく横長） ＋ 右端にカメラ＆ボタン -->
+        <div class="w-full flex items-start justify-between gap-4">
+            <!-- 左〜中央エリア：1P & 2P ステータスバー -->
+            <div class="flex-1 flex items-center gap-3 sm:gap-4 min-w-0">
+                <!-- 1P ステータスバー -->
+                <div class="flex-1 flex flex-col min-w-0">
+                    <div class="flex items-center justify-between mb-1">
+                        <div class="flex items-center gap-2 truncate">
+                            <span class="bg-red-600 text-white text-xs font-black px-2 py-0.5 rounded shadow shrink-0">1P</span>
+                            <span class="text-white font-bold tracking-wider text-xs sm:text-base drop-shadow truncate">RYUJI (STRIKER)</span>
+                        </div>
+                        <span id="p1-hp-text" class="text-xs font-tech text-emerald-400 font-bold shrink-0 ml-2">1000 / 1000</span>
+                    </div>
+                    <div class="h-4 sm:h-6 w-full bg-slate-900/90 rounded-sm p-0.5 border border-slate-600 shadow-lg overflow-hidden relative">
+                        <div id="p1-hp-bar" class="h-full w-full bg-gradient-to-r from-amber-500 via-yellow-400 to-emerald-400 rounded-xs transition-all duration-150"></div>
+                    </div>
+                    <div class="flex items-center gap-2 mt-1">
+                        <span id="p1-sp-label" class="font-tech text-[10px] font-black text-amber-300 tracking-wider shrink-0">SP 0%</span>
+                        <div class="h-2.5 flex-1 bg-slate-950/90 rounded-sm p-0.5 border border-amber-500/40 overflow-hidden">
+                            <div id="p1-sp-bar" class="h-full w-0 bg-gradient-to-r from-sky-500 via-amber-400 to-yellow-300 transition-all duration-150"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 中央タイマー風エンブレム（VS） -->
+                <div class="flex flex-col items-center justify-center bg-slate-900/90 border-2 border-amber-500/80 rounded-xl px-3 sm:px-4 py-1 shadow-xl shrink-0">
+                    <span id="mode-badge" class="text-[9px] sm:text-[10px] text-amber-400 font-bold tracking-widest uppercase">VS AI</span>
+                    <span class="font-tech text-lg sm:text-2xl font-black text-white leading-none">VS</span>
+                </div>
+
+                <!-- 2P ステータスバー -->
+                <div class="flex-1 flex flex-col min-w-0">
+                    <div class="flex items-center justify-between mb-1">
+                        <span id="p2-hp-text" class="text-xs font-tech text-rose-400 font-bold shrink-0 mr-2">1000 / 1000</span>
+                        <div class="flex items-center gap-2 ml-auto truncate">
+                            <span id="p2-name" class="text-white font-bold tracking-wider text-xs sm:text-base drop-shadow truncate">KENJI (LV.5)</span>
+                            <span id="p2-badge" class="bg-purple-600 text-white text-xs font-black px-2 py-0.5 rounded shadow shrink-0">CPU</span>
+                        </div>
+                    </div>
+                    <div class="h-4 sm:h-6 w-full bg-slate-900/90 rounded-sm p-0.5 border border-rose-500/70 shadow-lg overflow-hidden relative">
+                        <div id="p2-hp-bar" class="h-full w-full ml-auto bg-gradient-to-l from-purple-500 via-rose-500 to-amber-500 rounded-xs transition-all duration-150"></div>
+                        <div id="p2-infinite-label" class="hidden absolute inset-0 flex items-center justify-center text-[10px] font-tech font-bold text-white tracking-widest drop-shadow">
+                            INFINITE HP
+                        </div>
+                    </div>
+                    <div id="p2-sp-container" class="flex items-center gap-2 mt-1">
+                        <div class="h-2.5 flex-1 bg-slate-950/90 rounded-sm p-0.5 border border-purple-500/40 overflow-hidden">
+                            <div id="p2-sp-bar" class="h-full w-0 ml-auto bg-gradient-to-l from-fuchsia-500 via-purple-400 to-amber-300 transition-all duration-150"></div>
+                        </div>
+                        <span id="p2-sp-label" class="font-tech text-[10px] font-black text-purple-300 tracking-wider shrink-0">SP 0%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右端エリア：カメラズームインジケーター＆対戦コントロール -->
+            <div class="flex flex-col items-end gap-2 shrink-0">
+                <div class="bg-slate-900/80 backdrop-blur-md border border-slate-700/80 rounded-lg px-3 py-1.5 text-xs text-slate-300 shadow-lg flex items-center gap-3">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span class="font-semibold text-slate-200">CAMERA</span>
+                    </div>
+                    <div class="font-tech text-amber-400 font-bold" id="zoom-display">ZOOM: 1.00x</div>
+                    <div class="hidden sm:block text-slate-400 font-tech" id="pos-display">POS X: 0</div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <!-- CPUレベル選択（1〜8） -->
+                    <div id="ai-level-wrapper" class="pointer-events-auto bg-slate-900/90 border border-fuchsia-500/70 rounded-lg px-2.5 py-1 text-xs font-bold shadow-lg flex items-center gap-1.5">
+                        <span class="text-fuchsia-300">CPU LV</span>
+                        <select id="select-ai-level" class="bg-slate-800 text-amber-300 font-tech font-black text-xs rounded px-1.5 py-0.5 border border-slate-600 focus:outline-none focus:border-amber-400 cursor-pointer">
+                            <option value="1">1</option>
+                            <option value="2">2</option>
+                            <option value="3">3</option>
+                            <option value="4">4</option>
+                            <option value="5" selected>5</option>
+                            <option value="6">6</option>
+                            <option value="7">7</option>
+                            <option value="8">8</option>
+                        </select>
+                    </div>
+
+                    <!-- 対戦モード切替（強AI対戦 / サンドバッグ） -->
+                    <button id="btn-toggle-mode" class="pointer-events-auto bg-purple-900/90 hover:bg-purple-800 active:scale-95 text-purple-100 border border-purple-500/80 rounded-lg px-3 py-1.5 text-xs font-bold shadow-lg flex items-center gap-1.5 transition cursor-pointer">
+                        <span>相手切替:</span>
+                        <span id="toggle-mode-text" class="text-amber-300 font-black">AI対戦中</span>
+                    </button>
+
+                    <!-- ラウンド・位置リセットボタン（クリック＆Rキー対応） -->
+                    <button id="btn-reset-bag" class="pointer-events-auto bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-600 rounded-lg px-3 py-1.5 text-xs font-bold shadow-lg flex items-center gap-1.5 transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        <span>リセット</span>
+                        <span class="bg-slate-900 text-slate-400 px-1.5 py-0.2 rounded text-[10px] font-tech border border-slate-700">R</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 下段：コンボ＆ダメージ累計表示（左側） -->
+        <div class="w-full flex justify-start mt-1">
+            <div id="combo-panel" class="opacity-0 transition-opacity duration-200 bg-slate-900/80 backdrop-blur-md border-l-4 border-amber-400 rounded-r-lg px-4 py-2 text-white shadow-xl">
+                <div class="flex items-baseline gap-1.5">
+                    <span id="combo-count" class="font-tech text-3xl sm:text-4xl font-black text-amber-400 italic">0</span>
+                    <span class="font-tech text-sm sm:text-base font-bold text-white tracking-wider">HITS!</span>
+                </div>
+                <div class="text-xs text-slate-300 font-tech mt-0.5">
+                    TOTAL DMG: <span id="combo-damage" class="text-rose-400 font-bold">0</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- KO / 決着バナーオーバーレイ -->
+    <div id="ko-banner" class="hidden absolute inset-0 pointer-events-none flex flex-col items-center justify-center z-20">
+        <div class="bg-slate-950/85 border-y-4 border-amber-500 w-full py-5 flex flex-col items-center shadow-2xl backdrop-blur-sm">
+            <div id="ko-title" class="font-tech text-5xl sm:text-7xl font-black text-amber-400 tracking-widest drop-shadow-[0_0_20px_rgba(251,191,36,0.8)]">K.O.!</div>
+            <div id="ko-subtitle" class="text-white font-bold text-base sm:text-xl mt-2 tracking-wider">1P RYUJI WINS!</div>
+            <div class="text-slate-400 text-xs mt-2 font-tech">AUTO RESTARTING...</div>
+        </div>
+    </div>
+
+    <!-- 操作ガイド（PCキーボード表示） -->
+    <div class="hidden md:flex absolute top-36 left-1/2 -translate-x-1/2 pointer-events-none bg-slate-900/75 backdrop-blur-md border border-slate-700/80 rounded-xl px-3 py-1.5 shadow-xl items-center gap-2.5 text-slate-200 text-[11px] whitespace-nowrap">
+        <div class="flex items-center gap-1">
+            <span id="key-left" class="key-badge">←</span>
+            <span id="key-right" class="key-badge">→</span>
+            <span class="font-bold text-slate-300 ml-0.5">移動</span>
+        </div>
+        <div class="h-4 w-px bg-slate-700"></div>
+        <div class="flex items-center gap-1">
+            <span id="key-up" class="key-badge">↑</span>
+            <span class="font-bold text-slate-300 ml-0.5">ジャンプ</span>
+        </div>
+        <div class="h-4 w-px bg-slate-700"></div>
+        <div class="flex items-center gap-1">
+            <span id="key-down" class="key-badge">↓</span>
+            <span class="font-bold text-slate-300 ml-0.5">しゃがみ</span>
+        </div>
+        <div class="h-4 w-px bg-slate-700"></div>
+        <div class="flex items-center gap-1">
+            <span id="key-space" class="key-badge parry-key">SPACE</span>
+            <span class="font-bold text-emerald-300 ml-0.5">ジャストガード</span>
+        </div>
+        <div class="h-4 w-px bg-slate-700"></div>
+        <div class="flex items-center gap-1">
+            <span id="key-q" class="key-badge attack-fire">Q</span>
+            <span class="font-bold text-rose-400 ml-0.5">炎の弾</span>
+        </div>
+        <div class="h-4 w-px bg-slate-700"></div>
+        <div class="flex items-center gap-1">
+            <span id="key-a" class="key-badge attack-punch">A</span>
+            <span class="font-bold text-sky-300 ml-0.5">パンチ</span>
+        </div>
+        <div class="h-4 w-px bg-slate-700"></div>
+        <div class="flex items-center gap-1">
+            <span id="key-w" class="key-badge attack-kick">W</span>
+            <span class="font-bold text-orange-300 ml-0.5">キック</span>
+            <span class="text-slate-400 text-[10px] ml-0.5">(→→W:強 / 空中:踵)</span>
+        </div>
+        <div class="h-4 w-px bg-slate-700"></div>
+        <div class="flex items-center gap-1">
+            <span id="key-e" class="key-badge attack-sp">E</span>
+            <span class="font-bold text-yellow-300 ml-0.5">必殺</span>
+        </div>
+    </div>
+
+    <!-- モバイル・タブレット用タッチコントローラー -->
+    <div class="md:hidden absolute bottom-5 left-4 right-4 flex justify-between items-end pointer-events-none">
+        <!-- 左右移動＆しゃがみボタン -->
+        <div class="flex items-end gap-2 pointer-events-auto">
+            <button id="touch-left" class="touch-btn w-12 h-12 text-lg font-bold" aria-label="左移動">◀</button>
+            <button id="touch-down" class="touch-btn w-12 h-12 flex-col" aria-label="しゃがみ">
+                <span class="text-xs font-black leading-none">▼</span>
+                <span class="text-[8px] font-bold">CROUCH</span>
+            </button>
+            <button id="touch-right" class="touch-btn w-12 h-12 text-lg font-bold" aria-label="右移動">▶</button>
+        </div>
+        <!-- 攻撃＆ジャストガード＆ジャンプボタン -->
+        <div class="flex items-end gap-1.5 pointer-events-auto">
+            <button id="touch-parry" class="touch-btn parry-btn w-12 h-12 flex-col" aria-label="ジャストガード">
+                <span class="text-[10px] font-black text-emerald-300 leading-none">GUARD</span>
+                <span class="text-[8px] font-bold">10F</span>
+            </button>
+            <button id="touch-fire" class="touch-btn fire-btn w-12 h-12 flex-col mb-1.5" aria-label="炎の弾">
+                <span class="text-xs font-black text-rose-300 leading-none">Q</span>
+                <span class="text-[8px] font-bold">FIRE</span>
+            </button>
+            <button id="touch-punch" class="touch-btn punch-btn w-12 h-12 flex-col" aria-label="パンチ">
+                <span class="text-xs font-black text-sky-300 leading-none">A</span>
+                <span class="text-[8px] font-bold">PUNCH</span>
+            </button>
+            <button id="touch-kick" class="touch-btn kick-btn w-12 h-12 flex-col mb-2.5" aria-label="キック">
+                <span class="text-xs font-black text-orange-300 leading-none">W</span>
+                <span class="text-[8px] font-bold">KICK</span>
+            </button>
+            <button id="touch-up" class="touch-btn w-12 h-12 flex-col mb-5" aria-label="ジャンプ">
+                <span class="text-xs font-black leading-none">▲</span>
+                <span class="text-[8px] font-bold">JUMP</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+window.onload = function () {
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // UI要素の参照
+    const zoomDisplay = document.getElementById('zoom-display');
+    const posDisplay = document.getElementById('pos-display');
+    const keyLeftBadge = document.getElementById('key-left');
+    const keyRightBadge = document.getElementById('key-right');
+    const keyUpBadge = document.getElementById('key-up');
+    const keyDownBadge = document.getElementById('key-down');
+    const keyABadge = document.getElementById('key-a');
+    const keyWBadge = document.getElementById('key-w');
+    const keyQBadge = document.getElementById('key-q');
+    const keySpaceBadge = document.getElementById('key-space');
+    const keyEBadge = document.getElementById('key-e');
+    const p1SpBar = document.getElementById('p1-sp-bar');
+    const p1SpLabel = document.getElementById('p1-sp-label');
+    const p2SpBar = document.getElementById('p2-sp-bar');
+    const p2SpLabel = document.getElementById('p2-sp-label');
+    const p2SpContainer = document.getElementById('p2-sp-container');
+    const comboPanel = document.getElementById('combo-panel');
+    const comboCountEl = document.getElementById('combo-count');
+    const comboDamageEl = document.getElementById('combo-damage');
+    const btnResetBag = document.getElementById('btn-reset-bag');
+    const btnToggleMode = document.getElementById('btn-toggle-mode');
+    const toggleModeText = document.getElementById('toggle-mode-text');
+    const selectAiLevel = document.getElementById('select-ai-level');
+    const aiLevelWrapper = document.getElementById('ai-level-wrapper');
+
+    const p1HpBar = document.getElementById('p1-hp-bar');
+    const p1HpText = document.getElementById('p1-hp-text');
+    const p2HpBar = document.getElementById('p2-hp-bar');
+    const p2HpText = document.getElementById('p2-hp-text');
+    const p2NameEl = document.getElementById('p2-name');
+    const p2BadgeEl = document.getElementById('p2-badge');
+    const p2InfiniteLabel = document.getElementById('p2-infinite-label');
+    const modeBadgeEl = document.getElementById('mode-badge');
+
+    const koBanner = document.getElementById('ko-banner');
+    const koTitle = document.getElementById('ko-title');
+    const koSubtitle = document.getElementById('ko-subtitle');
+
+    // CPUレベル別ステータス定義（LV.1〜LV.8）
+    const AI_LEVEL_CONFIG = {
+        1: {
+            moveSpeed: 5.4,
+            attackCooldown: 48,
+            approachAtkChance: 0.06,
+            pressureAtkChance: 0.08,
+            airAtkChance: 0.08,
+            justGuardChance: 0.04,
+            fireballDodgeChance: 0.03,
+            fireballParryChance: 0.04,
+            fireballUseChance: 0.006,
+            comboChance: 0.12,
+            antiAirChance: 0.02,
+            whiffPunishChance: 0.02,
+            specialChance: 0.04,
+            intentMin: 28,
+            intentVar: 20,
+            title: 'ROOKIE'
+        },
+        2: {
+            moveSpeed: 6.1,
+            attackCooldown: 38,
+            approachAtkChance: 0.09,
+            pressureAtkChance: 0.12,
+            airAtkChance: 0.12,
+            justGuardChance: 0.09,
+            fireballDodgeChance: 0.06,
+            fireballParryChance: 0.08,
+            fireballUseChance: 0.010,
+            comboChance: 0.22,
+            antiAirChance: 0.05,
+            whiffPunishChance: 0.05,
+            specialChance: 0.07,
+            intentMin: 24,
+            intentVar: 18,
+            title: 'BEGINNER'
+        },
+        3: {
+            moveSpeed: 6.8,
+            attackCooldown: 30,
+            approachAtkChance: 0.13,
+            pressureAtkChance: 0.16,
+            airAtkChance: 0.16,
+            justGuardChance: 0.16,
+            fireballDodgeChance: 0.09,
+            fireballParryChance: 0.14,
+            fireballUseChance: 0.014,
+            comboChance: 0.34,
+            antiAirChance: 0.09,
+            whiffPunishChance: 0.10,
+            specialChance: 0.11,
+            intentMin: 20,
+            intentVar: 16,
+            title: 'CASUAL'
+        },
+        4: {
+            moveSpeed: 7.5,
+            attackCooldown: 22,
+            approachAtkChance: 0.17,
+            pressureAtkChance: 0.21,
+            airAtkChance: 0.22,
+            justGuardChance: 0.24,
+            fireballDodgeChance: 0.11,
+            fireballParryChance: 0.22,
+            fireballUseChance: 0.020,
+            comboChance: 0.45,
+            antiAirChance: 0.14,
+            whiffPunishChance: 0.15,
+            specialChance: 0.14,
+            intentMin: 16,
+            intentVar: 14,
+            title: 'NORMAL'
+        },
+        5: {
+            moveSpeed: 8.2,
+            attackCooldown: 16,
+            approachAtkChance: 0.22,
+            pressureAtkChance: 0.28,
+            airAtkChance: 0.29,
+            justGuardChance: 0.34,
+            fireballDodgeChance: 0.14,
+            fireballParryChance: 0.32,
+            fireballUseChance: 0.026,
+            comboChance: 0.58,
+            antiAirChance: 0.20,
+            whiffPunishChance: 0.22,
+            specialChance: 0.18,
+            intentMin: 14,
+            intentVar: 12,
+            title: 'HARD'
+        },
+        6: {
+            moveSpeed: 8.8,
+            attackCooldown: 11,
+            approachAtkChance: 0.28,
+            pressureAtkChance: 0.35,
+            airAtkChance: 0.36,
+            justGuardChance: 0.46,
+            fireballDodgeChance: 0.18,
+            fireballParryChance: 0.44,
+            fireballUseChance: 0.032,
+            comboChance: 0.72,
+            antiAirChance: 0.28,
+            whiffPunishChance: 0.30,
+            specialChance: 0.26,
+            intentMin: 11,
+            intentVar: 10,
+            title: 'EXPERT'
+        },
+        7: {
+            moveSpeed: 9.4,
+            attackCooldown: 6,
+            approachAtkChance: 0.36,
+            pressureAtkChance: 0.44,
+            airAtkChance: 0.44,
+            justGuardChance: 0.58,
+            fireballDodgeChance: 0.22,
+            fireballParryChance: 0.56,
+            fireballUseChance: 0.038,
+            comboChance: 0.86,
+            antiAirChance: 0.36,
+            whiffPunishChance: 0.40,
+            specialChance: 0.38,
+            intentMin: 9,
+            intentVar: 8,
+            title: 'MASTER'
+        },
+        8: {
+            moveSpeed: 10.0,
+            attackCooldown: 2,
+            approachAtkChance: 0.46,
+            pressureAtkChance: 0.55,
+            airAtkChance: 0.55,
+            justGuardChance: 0.68,
+            fireballDodgeChance: 0.26,
+            fireballParryChance: 0.68,
+            fireballUseChance: 0.045,
+            comboChance: 0.96,
+            antiAirChance: 0.46,
+            whiffPunishChance: 0.52,
+            specialChance: 0.55,
+            intentMin: 7,
+            intentVar: 6,
+            title: 'GOD'
+        }
+    };
+
+    let currentAiLevel = 5;
+
+    // 対戦モード（'ai': AI対戦, 'sandbag': HP無限サンドバッグ）
+    let gameMode = 'ai';
+    let koResetTimer = 0;
+
+    // 入力状態管理
+    const keys = {
+        ArrowLeft: false,
+        ArrowRight: false,
+        ArrowUp: false,
+        ArrowDown: false,
+        KeyA: false,
+        KeyW: false,
+        KeyQ: false,
+        Space: false,
+        KeyE: false
+    };
+
+    // コマンド入力履歴管理（→→W などの連続入力判定用）
+    const commandHistory = [];
+
+    // ステージ＆世界設定
+    const STAGE = {
+        groundY: 0,
+        leftWall: -1200,
+        rightWall: 1200,
+        minZoom: 0.58,
+        maxZoom: 1.25,
+        edgeZoomStart: 420
+    };
+
+    // ヒットストップ＆画面揺れ＆コンボ演出状態
+    const gameFX = {
+        hitStopFrames: 0,
+        screenShake: 0,
+        comboCount: 0,
+        comboDamage: 0,
+        comboResetTimer: 0
+    };
+
+    // 攻撃フレームデータ定義
+    const ATTACK_DATA = {
+        punch: {
+            startup: 2,
+            active: 5,
+            recovery: 2,
+            damage: 35,
+            hitStop: 0,
+            launchVy: -6.8,
+            pushback: 4.5,
+            swingForce: 0.085,
+            reachX: 98,
+            reachY: 36,
+            offsetY: -86,
+            spGain: 15,
+            isLow: false
+        },
+        kick: {
+            startup: 8,
+            active: 7,
+            recovery: 12,
+            damage: 75,
+            hitStop: 9,
+            launchVy: 0,
+            pushback: 14.0,
+            swingForce: 0.165,
+            reachX: 132,
+            reachY: 46,
+            offsetY: -78,
+            spGain: 15,
+            isLow: false
+        },
+        heavyKick: {
+            startup: 12,
+            active: 8,
+            recovery: 15,
+            damage: 145,
+            hitStop: 13,
+            launchVy: -4.2,
+            pushback: 40.0,
+            swingForce: 0.28,
+            reachX: 156,
+            reachY: 54,
+            offsetY: -76,
+            spGain: 15,
+            isLow: false
+        },
+        crouchPunch: {
+            startup: 3,
+            active: 5,
+            recovery: 3,
+            damage: 28,
+            hitStop: 4,
+            launchVy: 0,
+            pushback: 6.0,
+            swingForce: 0.065,
+            reachX: 92,
+            reachY: 28,
+            offsetY: -44,
+            spGain: 15,
+            isLow: false
+        },
+        crouchKick: {
+            startup: 10,
+            active: 7,
+            recovery: 11,
+            damage: 65,
+            hitStop: 8,
+            launchVy: 0,
+            pushback: 11.5,
+            swingForce: 0.15,
+            reachX: 138,
+            reachY: 26,
+            offsetY: -18,
+            spGain: 15,
+            isLow: true
+        },
+        fireball: {
+            startup: 3,
+            active: 1,
+            recovery: 10,
+            damage: 85,
+            hitStop: 7,
+            launchVy: -2.0,
+            pushback: 16.0,
+            swingForce: 0.18,
+            speed: 8.5,
+            radius: 22,
+            spGain: 15,
+            isLow: false
+        },
+        specialPunch: {
+            startup: 1,
+            active: 6,
+            recovery: 16,
+            damage: 110,
+            spGain: 0,
+            stunFrames: 120,
+            hitStop: 14,
+            launchVy: 0,
+            pushback: 6.0,
+            swingForce: 0.22,
+            reachX: 118,
+            reachY: 42,
+            offsetY: -86,
+            isLow: false
+        },
+        airPunch: {
+            startup: 3,
+            active: 8,
+            recovery: 6,
+            damage: 35,
+            hitStop: 3,
+            launchVy: -6.5,
+            pushback: 5.5,
+            swingForce: 0.09,
+            reachX: 88,
+            reachY: 56,
+            offsetY: -22,
+            spGain: 15,
+            isLow: false
+        },
+        axeKick: {
+            startup: 7,
+            active: 9,
+            recovery: 12,
+            damage: 95,
+            hitStop: 12,
+            launchVy: -3.5,
+            pushback: 18.0,
+            swingForce: 0.22,
+            reachX: 105,
+            reachY: 74,
+            offsetY: -10,
+            spGain: 20,
+            isLow: false
+        }
+    };
+
+    // ファイター生成ファクトリ（1P・2P AI共通構造）
+    function createFighter(config) {
+        return {
+            id: config.id,
+            name: config.name,
+            isAI: config.isAI || false,
+            x: config.x,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            width: 56,
+            height: 126,
+            facing: config.facing,
+            hp: 1000,
+            maxHp: 1000,
+            sp: 0,
+            maxSp: 100,
+            isStunned: false,
+            speed: config.speed || 8.2,
+            jumpPower: -18.5,
+            gravity: 0.88,
+            isGrounded: true,
+            isCrouching: false,
+            state: 'idle',
+            animTimer: 0,
+            squashX: 1,
+            squashY: 1,
+            attackType: null,
+            attackTimer: 0,
+            attackHitRegistered: false,
+            fireballSpawned: false,
+            fireballCooldown: 0,
+            hitstunTimer: 0,
+            flashTimer: 0,
+            justGuardTimer: 0,
+            justGuardCooldown: 0,
+            justGuardSuccessAnim: 0,
+            palette: config.palette
+        };
+    }
+
+    // 1P プレイヤー（SP満タン時：黄金＆シアンオーラ）
+    const player = createFighter({
+        id: '1P',
+        name: 'RYUJI',
+        isAI: false,
+        x: -220,
+        facing: 1,
+        speed: 8.2,
+        palette: {
+            giMain: '#f8fafc',
+            giShade: '#cbd5e1',
+            giTrim: '#e2e8f0',
+            belt: '#0f172a',
+            bandana: '#ef4444',
+            bandanaDark: '#b91c1c',
+            gloves: '#dc2626',
+            aura: 'rgba(56, 189, 248, 0.8)',
+            spAuraInner: 'rgba(254, 240, 138, 0.85)',
+            spAuraOuter: 'rgba(56, 189, 248, 0.0)'
+        }
+    });
+
+    // 2P 対戦AI (KENJI)（SP満タン時：紫＆マゼンタオーラ）
+    const enemyAI = createFighter({
+        id: '2P',
+        name: 'KENJI',
+        isAI: true,
+        x: 240,
+        facing: -1,
+        speed: AI_LEVEL_CONFIG[currentAiLevel].moveSpeed,
+        palette: {
+            giMain: '#1e1b4b',
+            giShade: '#0f172a',
+            giTrim: '#4338ca',
+            belt: '#f59e0b',
+            bandana: '#a855f7',
+            bandanaDark: '#6b21a8',
+            gloves: '#9333ea',
+            aura: 'rgba(192, 132, 252, 0.8)',
+            spAuraInner: 'rgba(217, 70, 239, 0.85)',
+            spAuraOuter: 'rgba(147, 51, 234, 0.0)'
+        }
+    });
+
+    // AIの思考・行動ステート管理
+    const aiBrain = {
+        decisionTimer: 0,
+        currentIntent: 'neutral',
+        intentTimer: 0,
+        preferredRange: 115,
+        attackCooldownTimer: 0,
+        comboQueue: null,
+        justGuardAttempted: false
+    };
+
+    // CPUレベルの反映処理
+    function applyAiLevel(level) {
+        currentAiLevel = Math.max(1, Math.min(8, Number(level) || 5));
+        const cfg = AI_LEVEL_CONFIG[currentAiLevel];
+        enemyAI.speed = cfg.moveSpeed;
+        if (gameMode === 'ai') {
+            p2NameEl.textContent = `KENJI (LV.${currentAiLevel} ${cfg.title})`;
+        }
+        aiBrain.attackCooldownTimer = Math.min(aiBrain.attackCooldownTimer, cfg.attackCooldown);
+    }
+
+    // HP無限サンドバッグ（トレーニングモード用）
+    const sandbag = {
+        x: 240,
+        anchorY: -430,
+        ropeLength: 230,
+        width: 68,
+        height: 175,
+        angle: 0,
+        angularVelocity: 0,
+        hitFlashTimer: 0,
+        squashX: 1,
+        squashY: 1,
+        hp: Infinity
+    };
+
+    // 飛翔体（炎の弾）・エフェクト管理配列
+    const projectiles = [];
+    const particles = [];
+    const damagePopups = [];
+    const shockwaves = [];
+
+    // カメラオブジェクト
+    const camera = {
+        x: 0,
+        y: -20,
+        zoom: 1.0,
+        targetX: 0,
+        targetY: -20,
+        targetZoom: 1.0
+    };
+
+    // Canvasのリサイズ処理
+    function resizeCanvas() {
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = window.innerWidth * dpr;
+        canvas.height = window.innerHeight * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // キーボード表示のアクティブ状態更新
+    function updateKeyVisuals() {
+        keyLeftBadge?.classList.toggle('active', keys.ArrowLeft);
+        keyRightBadge?.classList.toggle('active', keys.ArrowRight);
+        keyUpBadge?.classList.toggle('active', keys.ArrowUp);
+        keyDownBadge?.classList.toggle('active', keys.ArrowDown);
+        keyABadge?.classList.toggle('active', keys.KeyA);
+        keyWBadge?.classList.toggle('active', keys.KeyW);
+        keyQBadge?.classList.toggle('active', keys.KeyQ);
+        keySpaceBadge?.classList.toggle('active', keys.Space);
+        keyEBadge?.classList.toggle('active', keys.KeyE);
+    }
+
+    // ジャストガード（Spaceキー）発動処理
+    function triggerJustGuard(fighter) {
+        if (koResetTimer > 0) return;
+        if (fighter.state === 'hitstun' || fighter.state === 'ko' || fighter.state === 'attack') return;
+        if (fighter.justGuardCooldown > 0) return;
+
+        fighter.justGuardTimer = 10;
+        fighter.justGuardCooldown = 24;
+    }
+
+    // コマンド入力を記録＆直近の「→→」成立チェック
+    function recordCommandInput(code) {
+        const now = performance.now();
+        commandHistory.push({ code, time: now });
+        if (commandHistory.length > 10) commandHistory.shift();
+    }
+
+    function hasDoubleRightCommand() {
+        const now = performance.now();
+        const recent = commandHistory.filter(item => now - item.time <= 480);
+        let rightCount = 0;
+        for (let i = recent.length - 1; i >= 0; i--) {
+            if (recent[i].code === 'ArrowRight') {
+                rightCount++;
+                if (rightCount >= 2) return true;
+            } else if (recent[i].code === 'ArrowLeft' || recent[i].code === 'KeyW' || recent[i].code === 'KeyA' || recent[i].code === 'KeyQ') {
+                break;
+            }
+        }
+        return false;
+    }
+
+    // 任意のファイターの攻撃開始処理
+    function startFighterAttack(fighter, requestedType) {
+        if (koResetTimer > 0) return false;
+        if (fighter.state === 'hitstun' || fighter.state === 'ko') return false;
+
+        if (requestedType === 'specialPunch') {
+            if (fighter.sp < fighter.maxSp) return false;
+            fighter.sp = 0;
+            fighter.isCrouching = false;
+            updateHudBars();
+        }
+
+        if (requestedType === 'fireball' && fighter.fireballCooldown > 0) {
+            return false;
+        }
+
+        let type = requestedType;
+        if (!fighter.isGrounded) {
+            if (requestedType === 'punch') type = 'airPunch';
+            if (requestedType === 'kick' || requestedType === 'heavyKick') type = 'axeKick';
+        } else if (fighter.isCrouching && requestedType !== 'fireball') {
+            if (requestedType === 'punch') type = 'crouchPunch';
+            if (requestedType === 'kick' || requestedType === 'heavyKick') type = 'crouchKick';
+        }
+
+        const canCancelToNext =
+            fighter.state === 'attack' &&
+            (fighter.attackType === 'punch' || fighter.attackType === 'crouchPunch') &&
+            fighter.attackHitRegistered &&
+            (type === 'kick' || type === 'crouchKick' || type === 'heavyKick' || type === 'fireball' || type === 'specialPunch');
+
+        if (fighter.state !== 'attack' || canCancelToNext) {
+            fighter.state = 'attack';
+            fighter.attackType = type;
+            fighter.attackTimer = 0;
+            fighter.attackHitRegistered = false;
+            fighter.fireballSpawned = false;
+
+            if (type === 'fireball') {
+                fighter.isCrouching = false;
+                if (fighter.isGrounded) fighter.vx *= 0.3;
+                fighter.squashX = 0.88;
+                fighter.squashY = 1.12;
+            } else if (type === 'axeKick') {
+                fighter.vy = Math.max(fighter.vy, 3.5);
+                fighter.squashX = 0.86;
+                fighter.squashY = 1.22;
+            } else if (type === 'airPunch') {
+                fighter.squashX = 1.12;
+                fighter.squashY = 0.90;
+            } else if (type === 'heavyKick') {
+                fighter.facing = 1;
+                if (fighter.isGrounded) {
+                    fighter.vx = fighter.facing * 9.5;
+                }
+                fighter.squashX = 1.24;
+                fighter.squashY = 0.84;
+            } else if (type === 'kick') {
+                if (fighter.isGrounded) fighter.vx = fighter.facing * 4.5;
+                fighter.squashX = 1.15;
+                fighter.squashY = 0.90;
+            } else if (type === 'crouchKick') {
+                if (fighter.isGrounded) fighter.vx = fighter.facing * 5.2;
+                fighter.squashX = 1.18;
+                fighter.squashY = 0.86;
+            } else if (type === 'punch' || type === 'crouchPunch') {
+                if (fighter.isGrounded) fighter.vx = fighter.facing * 2.2;
+                fighter.squashX = 1.08;
+                fighter.squashY = 0.94;
+            }
+
+            if (fighter.isAI) {
+                aiBrain.attackCooldownTimer = AI_LEVEL_CONFIG[currentAiLevel].attackCooldown;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    // 炎の弾（飛翔体）生成処理
+    function spawnFireball(fighter) {
+        const data = ATTACK_DATA.fireball;
+        const spawnX = fighter.x + fighter.facing * 54;
+        const spawnY = fighter.y - 76;
+
+        projectiles.push({
+            ownerId: fighter.id,
+            ownerIsAI: fighter.isAI,
+            x: spawnX,
+            y: spawnY,
+            vx: fighter.facing * data.speed,
+            facing: fighter.facing,
+            radius: data.radius,
+            damage: data.damage,
+            hitStop: data.hitStop,
+            launchVy: data.launchVy,
+            pushback: data.pushback,
+            swingForce: data.swingForce,
+            life: 160,
+            age: 0
+        });
+
+        fighter.fireballCooldown = 48;
+        fighter.vx = -fighter.facing * 2.4;
+        fighter.squashX = 1.16;
+        fighter.squashY = 0.88;
+
+        shockwaves.push({
+            x: spawnX,
+            y: spawnY,
+            radius: 8,
+            maxRadius: 52,
+            alpha: 0.9,
+            color: '#fb923c',
+            lineWidth: 4
+        });
+        for (let i = 0; i < 10; i++) {
+            particles.push({
+                x: spawnX,
+                y: spawnY + (Math.random() - 0.5) * 18,
+                vx: fighter.facing * (3 + Math.random() * 5),
+                vy: (Math.random() - 0.5) * 4,
+                size: 3 + Math.random() * 3.5,
+                alpha: 1.0,
+                color: i % 2 === 0 ? '#ef4444' : '#fde047',
+                life: 14 + Math.random() * 8
+            });
+        }
+    }
+
+    // HUDのHPバー＆SPゲージ更新
+    function updateHudBars() {
+        const p1Ratio = Math.max(0, player.hp / player.maxHp);
+        p1HpBar.style.width = `${p1Ratio * 100}%`;
+        p1HpText.textContent = `${Math.max(0, Math.ceil(player.hp))} / ${player.maxHp}`;
+
+        if (gameMode === 'ai') {
+            const p2Ratio = Math.max(0, enemyAI.hp / enemyAI.maxHp);
+            p2HpBar.style.width = `${p2Ratio * 100}%`;
+            p2HpText.textContent = `${Math.max(0, Math.ceil(enemyAI.hp))} / ${enemyAI.maxHp}`;
+        } else {
+            p2HpBar.style.width = '100%';
+            p2HpText.textContent = '∞ / ∞';
+        }
+
+        const p1SpRatio = Math.min(1, player.sp / player.maxSp);
+        p1SpBar.style.width = `${p1SpRatio * 100}%`;
+        p1SpLabel.textContent = p1SpRatio >= 1 ? 'SP MAX [E]' : `SP ${Math.floor(player.sp)}%`;
+
+        if (gameMode === 'ai') {
+            p2SpContainer.classList.remove('invisible');
+            const p2SpRatio = Math.min(1, enemyAI.sp / enemyAI.maxSp);
+            p2SpBar.style.width = `${p2SpRatio * 100}%`;
+            p2SpLabel.textContent = p2SpRatio >= 1 ? 'SP MAX' : `SP ${Math.floor(enemyAI.sp)}%`;
+        } else {
+            p2SpContainer.classList.add('invisible');
+        }
+    }
+
+    // ラウンド＆位置リセット
+    function resetMatch(resetPositionsOnly = false) {
+        koResetTimer = 0;
+        koBanner.classList.add('hidden');
+        projectiles.length = 0;
+
+        player.x = -220;
+        player.y = 0;
+        player.vx = 0;
+        player.vy = 0;
+        player.facing = 1;
+        player.isGrounded = true;
+        player.isCrouching = false;
+        player.state = 'idle';
+        player.attackType = null;
+        player.attackTimer = 0;
+        player.fireballSpawned = false;
+        player.fireballCooldown = 0;
+        player.hitstunTimer = 0;
+        player.isStunned = false;
+        player.justGuardTimer = 0;
+        player.justGuardCooldown = 0;
+        player.justGuardSuccessAnim = 0;
+        if (!resetPositionsOnly) {
+            player.hp = player.maxHp;
+            player.sp = 0;
+        }
+
+        enemyAI.x = 240;
+        enemyAI.y = 0;
+        enemyAI.vx = 0;
+        enemyAI.vy = 0;
+        enemyAI.facing = -1;
+        enemyAI.speed = AI_LEVEL_CONFIG[currentAiLevel].moveSpeed;
+        enemyAI.isGrounded = true;
+        enemyAI.isCrouching = false;
+        enemyAI.state = 'idle';
+        enemyAI.attackType = null;
+        enemyAI.attackTimer = 0;
+        enemyAI.fireballSpawned = false;
+        enemyAI.fireballCooldown = 0;
+        enemyAI.hitstunTimer = 0;
+        enemyAI.isStunned = false;
+        enemyAI.justGuardTimer = 0;
+        enemyAI.justGuardCooldown = 0;
+        enemyAI.justGuardSuccessAnim = 0;
+        if (!resetPositionsOnly) {
+            enemyAI.hp = enemyAI.maxHp;
+            enemyAI.sp = 0;
+        }
+
+        aiBrain.decisionTimer = 10;
+        aiBrain.currentIntent = 'approach';
+        aiBrain.attackCooldownTimer = 0;
+        aiBrain.comboQueue = null;
+        aiBrain.justGuardAttempted = false;
+
+        sandbag.x = 240;
+        sandbag.angle = 0;
+        sandbag.angularVelocity = 0;
+        sandbag.hitFlashTimer = 0;
+
+        gameFX.comboCount = 0;
+        gameFX.comboDamage = 0;
+        comboPanel.classList.add('opacity-0');
+
+        updateHudBars();
+        spawnDust(player.x, 0, 10);
+        if (gameMode === 'ai') spawnDust(enemyAI.x, 0, 10);
+    }
+
+    // 対戦モード切替（AI対戦 ⇔ サンドバッグ）
+    function toggleGameMode() {
+        gameMode = gameMode === 'ai' ? 'sandbag' : 'ai';
+        if (gameMode === 'ai') {
+            toggleModeText.textContent = 'AI対戦中';
+            modeBadgeEl.textContent = 'VS AI';
+            p2BadgeEl.textContent = 'CPU';
+            p2BadgeEl.className = 'bg-purple-600 text-white text-xs font-black px-2 py-0.5 rounded shadow shrink-0';
+            p2InfiniteLabel.classList.add('hidden');
+            aiLevelWrapper.classList.remove('opacity-40', 'pointer-events-none');
+            applyAiLevel(currentAiLevel);
+        } else {
+            toggleModeText.textContent = 'サンドバッグ';
+            modeBadgeEl.textContent = 'TRAINING';
+            p2NameEl.textContent = 'HEAVY BAG (∞)';
+            p2BadgeEl.textContent = 'DUMMY';
+            p2BadgeEl.className = 'bg-amber-600 text-white text-xs font-black px-2 py-0.5 rounded shadow shrink-0';
+            p2InfiniteLabel.classList.remove('hidden');
+            aiLevelWrapper.classList.add('opacity-40', 'pointer-events-none');
+        }
+        resetMatch(false);
+    }
+
+    btnResetBag.addEventListener('click', () => resetMatch(false));
+    btnToggleMode.addEventListener('click', () => toggleGameMode());
+    selectAiLevel.addEventListener('change', (e) => {
+        applyAiLevel(e.target.value);
+        e.target.blur(); // 変更後にSpace/矢印キーでセレクトが誤反応するのを防ぐ
+    });
+
+    // キーボードイベントリスナー
+    window.addEventListener('keydown', (e) => {
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) {
+            e.preventDefault();
+        }
+        if (e.code === 'KeyR' && !e.repeat) {
+            resetMatch(false);
+            return;
+        }
+        if (e.code in keys) {
+            const isFirstPress = !keys[e.code];
+            keys[e.code] = true;
+            updateKeyVisuals();
+
+            if (isFirstPress) {
+                if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
+                    recordCommandInput(e.code);
+                }
+                if (e.code === 'Space') {
+                    triggerJustGuard(player);
+                } else if (e.code === 'KeyE') {
+                    startFighterAttack(player, 'specialPunch');
+                } else if (e.code === 'KeyQ') {
+                    startFighterAttack(player, 'fireball');
+                } else if (e.code === 'KeyA') {
+                    startFighterAttack(player, 'punch');
+                } else if (e.code === 'KeyW') {
+                    if (player.isGrounded && !player.isCrouching && hasDoubleRightCommand()) {
+                        commandHistory.length = 0;
+                        startFighterAttack(player, 'heavyKick');
+                    } else {
+                        startFighterAttack(player, 'kick');
+                    }
+                }
+            }
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (e.code in keys) {
+            keys[e.code] = false;
+            updateKeyVisuals();
+        }
+    });
+
+    // タッチ操作バインド
+    function bindTouchButton(btnId, keyName, onPressAction = null) {
+        const btn = document.getElementById(btnId);
+        if (!btn) return;
+        const press = (e) => {
+            e.preventDefault();
+            const isFirst = !keys[keyName];
+            keys[keyName] = true;
+            btn.classList.add('pressed');
+            updateKeyVisuals();
+            if (isFirst) {
+                if (keyName === 'ArrowRight' || keyName === 'ArrowLeft') {
+                    recordCommandInput(keyName);
+                }
+                if (onPressAction) onPressAction();
+            }
+        };
+        const release = (e) => {
+            e.preventDefault();
+            keys[keyName] = false;
+            btn.classList.remove('pressed');
+            updateKeyVisuals();
+        };
+        btn.addEventListener('touchstart', press, { passive: false });
+        btn.addEventListener('touchend', release, { passive: false });
+        btn.addEventListener('touchcancel', release, { passive: false });
+        btn.addEventListener('mousedown', press);
+        btn.addEventListener('mouseup', release);
+        btn.addEventListener('mouseleave', release);
+    }
+
+    bindTouchButton('touch-left', 'ArrowLeft');
+    bindTouchButton('touch-right', 'ArrowRight');
+    bindTouchButton('touch-down', 'ArrowDown');
+    bindTouchButton('touch-up', 'ArrowUp');
+    bindTouchButton('touch-parry', 'Space', () => triggerJustGuard(player));
+    bindTouchButton('touch-fire', 'KeyQ', () => startFighterAttack(player, 'fireball'));
+    bindTouchButton('touch-punch', 'KeyA', () => startFighterAttack(player, 'punch'));
+    bindTouchButton('touch-kick', 'KeyW', () => {
+        if (player.isGrounded && !player.isCrouching && hasDoubleRightCommand()) {
+            commandHistory.length = 0;
+            startFighterAttack(player, 'heavyKick');
+        } else {
+            startFighterAttack(player, 'kick');
+        }
+    });
+
+    // エフェクト生成関数群
+    function spawnDust(x, y, count = 6) {
+        for (let i = 0; i < count; i++) {
+            particles.push({
+                x: x + (Math.random() - 0.5) * 28,
+                y: y - Math.random() * 6,
+                vx: (Math.random() - 0.5) * 5.5,
+                vy: -Math.random() * 3.0 - 0.5,
+                size: Math.random() * 5 + 3,
+                alpha: 0.75,
+                color: '#94a3b8',
+                life: 24 + Math.random() * 14
+            });
+        }
+    }
+
+    function spawnHitSparks(x, y, type, dir) {
+        const isFire = type === 'fireball';
+        const isSpecial = type === 'specialPunch';
+        const isHeavy = type === 'kick' || type === 'crouchKick' || type === 'heavyKick' || type === 'axeKick' || isFire || isSpecial;
+        const isParry = type === 'justGuard';
+        const count = isParry ? 20 : (isSpecial ? 32 : (isFire ? 26 : (type === 'heavyKick' || type === 'axeKick' ? 26 : (isHeavy ? 18 : 11))));
+        const mainColor = isParry
+            ? '#34d399'
+            : (isSpecial ? '#facc15' : (isFire ? '#f97316' : (type === 'heavyKick' ? '#ef4444' : (isHeavy ? '#fb923c' : '#38bdf8'))));
+
+        shockwaves.push({
+            x,
+            y,
+            radius: 10,
+            maxRadius: isParry ? 85 : (isSpecial ? 130 : (isFire ? 105 : (type === 'heavyKick' || type === 'axeKick' ? 115 : (isHeavy ? 78 : 48)))),
+            alpha: 0.95,
+            color: mainColor,
+            lineWidth: isParry ? 6 : (isSpecial || isFire || type === 'heavyKick' || type === 'axeKick' ? 7 : (isHeavy ? 5 : 3.5))
+        });
+
+        for (let i = 0; i < count; i++) {
+            const spread = (Math.random() - 0.5) * (isFire || isSpecial ? 2.8 : 1.9);
+            const speed = (isHeavy ? 9 : 6) + Math.random() * 11;
+            const angle = (isParry || isFire || isSpecial) ? (Math.random() * Math.PI * 2) : (dir === 1 ? spread : Math.PI + spread);
+            particles.push({
+                x,
+                y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed - 2.0,
+                size: Math.random() * 4.5 + 2.5,
+                alpha: 1.0,
+                color: i % 2 === 0 ? mainColor : (isFire ? '#ef4444' : '#fef08a'),
+                life: 16 + Math.random() * 12
+            });
+        }
+    }
+
+    function spawnDamagePopup(x, y, text, color = '#ffffff', isCritical = false) {
+        damagePopups.push({
+            x: x + (Math.random() - 0.5) * 20,
+            y,
+            vy: -2.6,
+            text,
+            color,
+            isCritical,
+            alpha: 1.0,
+            life: 44
+        });
+    }
+
+    // 攻撃当たり判定（Hitbox）の計算（近接技用）
+    function getAttackHitbox(fighter) {
+        if (fighter.state !== 'attack' || !fighter.attackType || fighter.attackType === 'fireball') return null;
+        const data = ATTACK_DATA[fighter.attackType];
+        if (fighter.attackTimer <= data.startup || fighter.attackTimer > data.startup + data.active) {
+            return null;
+        }
+        const hbX = fighter.facing === 1 ? fighter.x + 12 : fighter.x - 12 - data.reachX;
+        const hbY = fighter.y + data.offsetY - data.reachY / 2;
+        return {
+            x: hbX,
+            y: hbY,
+            w: data.reachX,
+            h: data.reachY,
+            data,
+            type: fighter.attackType
+        };
+    }
+
+    // ファイター同士の攻撃ヒット＆ジャストガード解決（近接＆炎の弾共通）
+    function resolveFighterHit(attacker, defender, hitbox, customHitPos = null) {
+        const data = hitbox.data;
+        const hitDir = customHitPos ? customHitPos.dir : attacker.facing;
+        const hitX = customHitPos ? customHitPos.x : (attacker.x + attacker.facing * (data.reachX * 0.65));
+        const hitY = customHitPos ? customHitPos.y : (attacker.y + data.offsetY);
+
+        const isJustGuarded = defender.justGuardTimer > 0;
+
+        if (isJustGuarded) {
+            defender.justGuardTimer = 0;
+            defender.justGuardCooldown = 0;
+            defender.justGuardSuccessAnim = 18;
+            defender.vx = -hitDir * 3.0;
+            if (!customHitPos) {
+                attacker.vx = -hitDir * 12.0;
+            }
+
+            gameFX.hitStopFrames = 7;
+            gameFX.screenShake = 6;
+            spawnHitSparks(hitX, hitY, 'justGuard', hitDir);
+            spawnDamagePopup(defender.x, defender.y - 125, 'JUST GUARD!', '#34d399', true);
+
+            if (attacker.isAI) {
+                aiBrain.comboQueue = null;
+                aiBrain.currentIntent = 'retreat';
+                aiBrain.intentTimer = 18;
+            }
+            return;
+        }
+
+        defender.hp = Math.max(0, defender.hp - data.damage);
+        if (data.spGain && data.spGain > 0) {
+            attacker.sp = Math.min(attacker.maxSp, attacker.sp + data.spGain);
+        }
+
+        defender.flashTimer = 8;
+        defender.state = 'hitstun';
+        defender.attackType = null;
+
+        if (data.stunFrames && data.stunFrames > 0) {
+            defender.isStunned = true;
+            defender.hitstunTimer = data.stunFrames;
+            spawnDamagePopup(defender.x, defender.y - 148, 'STUNNED! (2s)', '#facc15', true);
+        } else {
+            defender.isStunned = false;
+            defender.hitstunTimer = hitbox.type === 'heavyKick' ? 24 : (hitbox.type === 'axeKick' ? 22 : (hitbox.type === 'fireball' ? 20 : (data.isLow ? 19 : 15)));
+        }
+
+        defender.vx = hitDir * data.pushback;
+
+        if (data.launchVy && data.launchVy < 0) {
+            defender.vy = data.launchVy;
+            defender.isGrounded = false;
+        }
+
+        defender.squashX = 0.82;
+        defender.squashY = 1.15;
+
+        gameFX.hitStopFrames = data.hitStop;
+        gameFX.screenShake = (hitbox.type === 'heavyKick' || hitbox.type === 'specialPunch') ? 16 : (hitbox.type === 'axeKick' ? 14 : (hitbox.type === 'fireball' ? 12 : (hitbox.type === 'kick' || hitbox.type === 'crouchKick' ? 11 : 4)));
+
+        if (attacker.id === '1P') {
+            gameFX.comboCount += 1;
+            gameFX.comboDamage += data.damage;
+            gameFX.comboResetTimer = 100;
+            comboCountEl.textContent = gameFX.comboCount;
+            comboDamageEl.textContent = gameFX.comboDamage;
+            comboPanel.classList.remove('opacity-0');
+        } else {
+            const cfg = AI_LEVEL_CONFIG[currentAiLevel];
+            if ((hitbox.type === 'crouchPunch' || hitbox.type === 'punch' || hitbox.type === 'airPunch') && Math.random() < cfg.comboChance) {
+                aiBrain.comboQueue = Math.random() < 0.55 ? 'crouchKick' : 'kick';
+            }
+        }
+
+        const isCrit = hitbox.type === 'specialPunch' || hitbox.type === 'heavyKick' || hitbox.type === 'axeKick' || hitbox.type === 'kick' || hitbox.type === 'crouchKick' || hitbox.type === 'fireball';
+        const popupColor = hitbox.type === 'specialPunch'
+            ? '#facc15'
+            : (hitbox.type === 'heavyKick'
+                ? '#f87171'
+                : (hitbox.type === 'fireball' ? '#fb923c' : (isCrit ? '#fb923c' : '#38bdf8')));
+        const label = hitbox.type === 'specialPunch'
+            ? `${data.damage} STUN!`
+            : (hitbox.type === 'heavyKick'
+                ? `${data.damage} SMASH!`
+                : (hitbox.type === 'fireball' ? `${data.damage} FIRE!` : `${data.damage}`));
+
+        spawnHitSparks(hitX, hitY, hitbox.type, hitDir);
+        spawnDamagePopup(defender.x, defender.y - 115, label, popupColor, isCrit);
+        updateHudBars();
+
+        if (defender.hp <= 0 && koResetTimer === 0) {
+            defender.state = 'ko';
+            defender.isStunned = false;
+            defender.vy = -12;
+            defender.vx = hitDir * 14;
+            defender.isGrounded = false;
+            gameFX.hitStopFrames = 18;
+            gameFX.screenShake = 20;
+
+            koTitle.textContent = 'K.O.!';
+            koSubtitle.textContent = attacker.id === '1P' ? '1P RYUJI WINS!' : `2P KENJI (LV.${currentAiLevel}) WINS!`;
+            koBanner.classList.remove('hidden');
+            koResetTimer = 150;
+        }
+    }
+
+    // 飛翔体（炎の弾）の移動と当たり判定更新
+    function updateProjectiles() {
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+            const p = projectiles[i];
+            p.x += p.vx;
+            p.age++;
+            p.life--;
+
+            if (p.age % 2 === 0) {
+                particles.push({
+                    x: p.x - p.facing * 12 + (Math.random() - 0.5) * 8,
+                    y: p.y + (Math.random() - 0.5) * 14,
+                    vx: -p.facing * (1.2 + Math.random() * 2.0),
+                    vy: (Math.random() - 0.5) * 1.8 - 0.5,
+                    size: 4 + Math.random() * 5,
+                    alpha: 0.9,
+                    color: Math.random() < 0.5 ? '#f97316' : '#ef4444',
+                    life: 14 + Math.random() * 8
+                });
+            }
+
+            let canceledOut = false;
+            for (let j = i - 1; j >= 0; j--) {
+                const other = projectiles[j];
+                if (p.ownerId !== other.ownerId && Math.hypot(p.x - other.x, p.y - other.y) < p.radius + other.radius) {
+                    const midX = (p.x + other.x) * 0.5;
+                    const midY = (p.y + other.y) * 0.5;
+                    spawnHitSparks(midX, midY, 'fireball', p.facing);
+                    projectiles.splice(i, 1);
+                    projectiles.splice(j, 1);
+                    i--;
+                    canceledOut = true;
+                    break;
+                }
+            }
+            if (canceledOut) continue;
+
+            if (gameMode === 'ai') {
+                const attacker = p.ownerId === '1P' ? player : enemyAI;
+                const defender = p.ownerId === '1P' ? enemyAI : player;
+
+                if (defender && defender.state !== 'ko') {
+                    const oppH = defender.isCrouching ? 76 : 122;
+                    const oppLeft = defender.x - defender.width / 2;
+                    const oppRight = defender.x + defender.width / 2;
+                    const oppTop = defender.y - oppH;
+                    const oppBottom = defender.y;
+
+                    const closestX = Math.max(oppLeft, Math.min(p.x, oppRight));
+                    const closestY = Math.max(oppTop, Math.min(p.y, oppBottom));
+                    const dist = Math.hypot(p.x - closestX, p.y - closestY);
+
+                    if (dist <= p.radius) {
+                        resolveFighterHit(
+                            attacker,
+                            defender,
+                            { type: 'fireball', data: ATTACK_DATA.fireball },
+                            { x: closestX, y: closestY, dir: p.facing }
+                        );
+                        projectiles.splice(i, 1);
+                        continue;
+                    }
+                }
+            } else if (gameMode === 'sandbag' && p.ownerId === '1P') {
+                const bobX = sandbag.x + Math.sin(sandbag.angle) * sandbag.ropeLength;
+                const bobY = sandbag.anchorY + Math.cos(sandbag.angle) * sandbag.ropeLength;
+                const bagLeft = bobX - sandbag.width / 2;
+                const bagRight = bobX + sandbag.width / 2;
+                const bagTop = bobY;
+                const bagBottom = bobY + sandbag.height;
+
+                const closestX = Math.max(bagLeft, Math.min(p.x, bagRight));
+                const closestY = Math.max(bagTop, Math.min(p.y, bagBottom));
+                const dist = Math.hypot(p.x - closestX, p.y - closestY);
+
+                if (dist <= p.radius) {
+                    const data = ATTACK_DATA.fireball;
+                    if (data.spGain && data.spGain > 0) {
+                        player.sp = Math.min(player.maxSp, player.sp + data.spGain);
+                        updateHudBars();
+                    }
+                    sandbag.angularVelocity += p.facing * data.swingForce;
+                    sandbag.hitFlashTimer = 8;
+                    sandbag.squashX = 0.78;
+                    sandbag.squashY = 1.14;
+
+                    gameFX.hitStopFrames = data.hitStop;
+                    gameFX.screenShake = 11;
+                    gameFX.comboCount += 1;
+                    gameFX.comboDamage += data.damage;
+                    gameFX.comboResetTimer = 95;
+
+                    comboCountEl.textContent = gameFX.comboCount;
+                    comboDamageEl.textContent = gameFX.comboDamage;
+                    comboPanel.classList.remove('opacity-0');
+
+                    spawnHitSparks(closestX, closestY, 'fireball', p.facing);
+                    spawnDamagePopup(bobX, closestY - 24, `${data.damage} FIRE!`, '#fb923c', true);
+                    projectiles.splice(i, 1);
+                    continue;
+                }
+            }
+
+            if (p.life <= 0 || p.x < STAGE.leftWall - 40 || p.x > STAGE.rightWall + 40) {
+                projectiles.splice(i, 1);
+            }
+        }
+    }
+
+    // AI（KENJI）の思考＆行動ルーチン（LV.1〜LV.8対応）
+    function updateEnemyAI() {
+        const cfg = AI_LEVEL_CONFIG[currentAiLevel];
+        if (aiBrain.attackCooldownTimer > 0) aiBrain.attackCooldownTimer--;
+
+        if (koResetTimer > 0 || enemyAI.state === 'ko' || enemyAI.state === 'hitstun') {
+            aiBrain.justGuardAttempted = false;
+            return { left: false, right: false, up: false, down: false };
+        }
+
+        const dx = player.x - enemyAI.x;
+        const dist = Math.abs(dx);
+        const dirToPlayer = dx >= 0 ? 1 : -1;
+
+        if (enemyAI.state !== 'attack') {
+            enemyAI.facing = dirToPlayer;
+        }
+
+        const canActAttack = aiBrain.attackCooldownTimer <= 0;
+
+        // SP満タンで近距離なら必殺技（1F気絶パンチ）を狙う
+        if (canActAttack && enemyAI.sp >= enemyAI.maxSp && dist < 115 && enemyAI.isGrounded && enemyAI.state !== 'attack' && Math.random() < cfg.specialChance) {
+            startFighterAttack(enemyAI, 'specialPunch');
+            return { left: false, right: false, up: false, down: false };
+        }
+
+        // 1. ヒット確認からの自動コンボ追撃
+        if (aiBrain.comboQueue && enemyAI.state === 'attack' && enemyAI.attackHitRegistered) {
+            const nextMove = aiBrain.comboQueue;
+            aiBrain.comboQueue = null;
+            if (nextMove === 'crouchKick') {
+                enemyAI.isCrouching = true;
+                startFighterAttack(enemyAI, 'crouchKick');
+            } else {
+                enemyAI.isCrouching = false;
+                startFighterAttack(enemyAI, 'kick');
+            }
+        }
+
+        // 2. 飛んでくる炎の弾へのリアクション（回避ジャンプ / ジャストガード）
+        const incomingFire = projectiles.find(p => p.ownerId === '1P' && Math.abs(p.x - enemyAI.x) < 120);
+        if (incomingFire && enemyAI.state !== 'attack') {
+            if (enemyAI.isGrounded && Math.random() < cfg.fireballDodgeChance) {
+                return { left: false, right: false, up: true, down: false };
+            }
+            if (Math.abs(incomingFire.x - enemyAI.x) < 58 && enemyAI.justGuardCooldown === 0 && Math.random() < cfg.fireballParryChance) {
+                triggerJustGuard(enemyAI);
+            }
+        }
+
+        // 3. プレイヤーの近接攻撃に対するジャストガード精度
+        if (player.state === 'attack' && player.attackType !== 'fireball' && dist < 175) {
+            const pData = ATTACK_DATA[player.attackType];
+            if (player.attackTimer >= Math.max(1, pData.startup - 6) && player.attackTimer <= pData.startup + 2) {
+                if (!aiBrain.justGuardAttempted) {
+                    aiBrain.justGuardAttempted = true;
+                    if (Math.random() < cfg.justGuardChance && enemyAI.justGuardCooldown === 0) {
+                        triggerJustGuard(enemyAI);
+                    }
+                }
+            }
+        } else {
+            aiBrain.justGuardAttempted = false;
+        }
+
+        // 4. 対空迎撃：プレイヤーが前方へジャンプしてきたらハイキックで迎撃
+        if (canActAttack && !player.isGrounded && player.vy > -6 && dist < 135 && enemyAI.isGrounded && enemyAI.state !== 'attack') {
+            if (Math.random() < cfg.antiAirChance) {
+                enemyAI.isCrouching = false;
+                startFighterAttack(enemyAI, 'kick');
+                return { left: false, right: false, up: false, down: false };
+            }
+        }
+
+        // 5. 差し返し（ウィフパニッシュ）
+        if (canActAttack && player.state === 'attack' && !player.attackHitRegistered && dist < 165 && enemyAI.isGrounded) {
+            const pData = ATTACK_DATA[player.attackType];
+            if (player.attackTimer > pData.startup + pData.active && Math.random() < cfg.whiffPunishChance) {
+                enemyAI.isCrouching = false;
+                startFighterAttack(enemyAI, 'kick');
+                return { left: false, right: false, up: false, down: false };
+            }
+        }
+
+        // 6. 立ち回り方針の定期更新
+        aiBrain.intentTimer--;
+        if (aiBrain.intentTimer <= 0) {
+            const r = Math.random();
+            if (dist > 340) {
+                aiBrain.currentIntent = r < 0.78 ? 'approach' : 'jumpIn';
+                aiBrain.intentTimer = cfg.intentMin + Math.floor(Math.random() * cfg.intentVar);
+            } else if (dist > 145) {
+                if (r < 0.55) aiBrain.currentIntent = 'approach';
+                else if (r < 0.78) aiBrain.currentIntent = 'shimmy';
+                else if (r < 0.90) aiBrain.currentIntent = 'jumpIn';
+                else aiBrain.currentIntent = 'retreat';
+                aiBrain.intentTimer = cfg.intentMin + Math.floor(Math.random() * cfg.intentVar);
+            } else {
+                if (r < 0.55) aiBrain.currentIntent = 'pressure';
+                else if (r < 0.80) aiBrain.currentIntent = 'shimmy';
+                else aiBrain.currentIntent = 'retreat';
+                aiBrain.intentTimer = Math.max(6, cfg.intentMin - 2) + Math.floor(Math.random() * cfg.intentVar);
+            }
+        }
+
+        let moveLeft = false;
+        let moveRight = false;
+        let wantJump = false;
+        let wantCrouch = false;
+
+        if (enemyAI.state !== 'attack') {
+            if (canActAttack && dist > 260 && enemyAI.isGrounded && enemyAI.fireballCooldown === 0 && Math.random() < cfg.fireballUseChance) {
+                startFighterAttack(enemyAI, 'fireball');
+                return { left: false, right: false, up: false, down: false };
+            }
+
+            if (aiBrain.currentIntent === 'approach') {
+                if (dirToPlayer === 1) moveRight = true;
+                else moveLeft = true;
+
+                if (canActAttack && dist < 132 && Math.random() < cfg.approachAtkChance) {
+                    const atkRoll = Math.random();
+                    if (atkRoll < 0.45) {
+                        enemyAI.isCrouching = true;
+                        startFighterAttack(enemyAI, 'crouchKick');
+                    } else if (atkRoll < 0.8) {
+                        startFighterAttack(enemyAI, 'kick');
+                    } else {
+                        startFighterAttack(enemyAI, 'punch');
+                    }
+                }
+            } else if (aiBrain.currentIntent === 'pressure') {
+                if (dist > 82) {
+                    if (dirToPlayer === 1) moveRight = true;
+                    else moveLeft = true;
+                }
+                if (canActAttack && dist < 110 && Math.random() < cfg.pressureAtkChance) {
+                    const mix = Math.random();
+                    if (mix < 0.45) {
+                        enemyAI.isCrouching = true;
+                        startFighterAttack(enemyAI, 'crouchPunch');
+                    } else if (mix < 0.75) {
+                        startFighterAttack(enemyAI, 'punch');
+                    } else if (mix < 0.92) {
+                        enemyAI.isCrouching = true;
+                        startFighterAttack(enemyAI, 'crouchKick');
+                    } else {
+                        startFighterAttack(enemyAI, 'kick');
+                    }
+                }
+            } else if (aiBrain.currentIntent === 'shimmy') {
+                if (dist < 135) {
+                    if (dirToPlayer === 1) moveLeft = true;
+                    else moveRight = true;
+                } else {
+                    if (dirToPlayer === 1) moveRight = true;
+                    else moveLeft = true;
+                }
+            } else if (aiBrain.currentIntent === 'retreat') {
+                if (dirToPlayer === 1) moveLeft = true;
+                else moveRight = true;
+            } else if (aiBrain.currentIntent === 'jumpIn') {
+                if (dirToPlayer === 1) moveRight = true;
+                else moveLeft = true;
+                if (enemyAI.isGrounded) {
+                    wantJump = true;
+                    aiBrain.currentIntent = 'approach';
+                }
+            }
+
+            if (canActAttack && !enemyAI.isGrounded && enemyAI.vy > -4 && dist < 135 && Math.random() < cfg.airAtkChance) {
+                startFighterAttack(enemyAI, Math.random() < 0.6 ? 'kick' : 'punch');
+            }
+        }
+
+        return { left: moveLeft, right: moveRight, up: wantJump, down: wantCrouch };
+    }
+
+    // ファイター1体分の物理＆フレーム更新処理
+    function updateSingleFighter(fighter, input, opponent) {
+        if (fighter.justGuardTimer > 0) fighter.justGuardTimer--;
+        if (fighter.justGuardCooldown > 0) fighter.justGuardCooldown--;
+        if (fighter.justGuardSuccessAnim > 0) fighter.justGuardSuccessAnim--;
+        if (fighter.fireballCooldown > 0) fighter.fireballCooldown--;
+        if (fighter.flashTimer > 0) fighter.flashTimer--;
+
+        if (fighter.state === 'hitstun') {
+            fighter.hitstunTimer--;
+            fighter.vx *= 0.84;
+            if (fighter.hitstunTimer <= 0 && fighter.isGrounded) {
+                fighter.state = 'idle';
+                fighter.isStunned = false;
+            }
+        } else if (fighter.state === 'attack') {
+            fighter.attackTimer++;
+            const data = ATTACK_DATA[fighter.attackType];
+            const totalFrames = data.startup + data.active + data.recovery;
+            fighter.vx *= 0.80;
+
+            if (fighter.attackType === 'fireball') {
+                if (fighter.attackTimer === data.startup && !fighter.fireballSpawned) {
+                    fighter.fireballSpawned = true;
+                    spawnFireball(fighter);
+                }
+            } else {
+                const hitbox = getAttackHitbox(fighter);
+                if (hitbox && !fighter.attackHitRegistered) {
+                    if (opponent && opponent.state !== 'ko') {
+                        const oppH = opponent.isCrouching ? 76 : 122;
+                        const oppX = opponent.x - opponent.width / 2;
+                        const oppY = opponent.y - oppH;
+                        const hit =
+                            hitbox.x < oppX + opponent.width &&
+                            hitbox.x + hitbox.w > oppX &&
+                            hitbox.y < oppY + oppH &&
+                            hitbox.y + hitbox.h > oppY;
+
+                        if (hit) {
+                            fighter.attackHitRegistered = true;
+                            resolveFighterHit(fighter, opponent, hitbox);
+                        }
+                    } else if (gameMode === 'sandbag' && fighter.id === '1P') {
+                        const bobX = sandbag.x + Math.sin(sandbag.angle) * sandbag.ropeLength;
+                        const bobY = sandbag.anchorY + Math.cos(sandbag.angle) * sandbag.ropeLength;
+                        const bagTop = bobY;
+                        const bagBottom = bobY + sandbag.height;
+                        const bagLeft = bobX - sandbag.width / 2;
+                        const bagRight = bobX + sandbag.width / 2;
+
+                        const hit =
+                            hitbox.x < bagRight &&
+                            hitbox.x + hitbox.w > bagLeft &&
+                            hitbox.y < bagBottom &&
+                            hitbox.y + hitbox.h > bagTop;
+
+                        if (hit) {
+                            fighter.attackHitRegistered = true;
+                            if (data.spGain && data.spGain > 0) {
+                                fighter.sp = Math.min(fighter.maxSp, fighter.sp + data.spGain);
+                                updateHudBars();
+                            }
+                            sandbag.angularVelocity += fighter.facing * data.swingForce;
+                            sandbag.hitFlashTimer = 8;
+                            sandbag.squashX = 0.78;
+                            sandbag.squashY = 1.14;
+
+                            gameFX.hitStopFrames = data.hitStop;
+                            gameFX.screenShake = (hitbox.type === 'heavyKick' || hitbox.type === 'specialPunch') ? 15 : (hitbox.type === 'axeKick' ? 14 : (hitbox.type === 'kick' || hitbox.type === 'crouchKick' ? 10 : 4));
+                            gameFX.comboCount += 1;
+                            gameFX.comboDamage += data.damage;
+                            gameFX.comboResetTimer = 95;
+
+                            comboCountEl.textContent = gameFX.comboCount;
+                            comboDamageEl.textContent = gameFX.comboDamage;
+                            comboPanel.classList.remove('opacity-0');
+
+                            const hitX = Math.max(bagLeft + 10, Math.min(bagRight - 10, fighter.x + fighter.facing * (data.reachX * 0.65)));
+                            const hitY = Math.max(bagTop + 15, Math.min(bagBottom - 15, fighter.y + data.offsetY));
+                            const isCrit = hitbox.type === 'specialPunch' || hitbox.type === 'heavyKick' || hitbox.type === 'axeKick' || hitbox.type === 'kick' || hitbox.type === 'crouchKick';
+                            const popupColor = hitbox.type === 'specialPunch' ? '#facc15' : (hitbox.type === 'heavyKick' ? '#f87171' : (isCrit ? '#fb923c' : '#38bdf8'));
+                            const label = hitbox.type === 'specialPunch' ? `${data.damage} STUN!` : (hitbox.type === 'heavyKick' ? `${data.damage} SMASH!` : `${data.damage}`);
+
+                            spawnHitSparks(hitX, hitY, hitbox.type, fighter.facing);
+                            spawnDamagePopup(bobX, hitY - 24, label, popupColor, isCrit);
+                        }
+                    }
+                }
+            }
+
+            if (fighter.attackTimer >= totalFrames) {
+                fighter.attackType = null;
+                fighter.attackTimer = 0;
+                fighter.fireballSpawned = false;
+                if (fighter.isGrounded) {
+                    fighter.isCrouching = input.down;
+                    fighter.state = fighter.isCrouching ? 'crouch' : 'idle';
+                } else {
+                    fighter.state = fighter.vy < 0 ? 'jump' : 'fall';
+                }
+            }
+        } else if (fighter.state !== 'ko') {
+            if (fighter.isGrounded && input.down) {
+                if (!fighter.isCrouching) {
+                    fighter.squashX = 1.16;
+                    fighter.squashY = 0.84;
+                }
+                fighter.isCrouching = true;
+                fighter.vx *= 0.72;
+                if (input.left && !input.right) fighter.facing = -1;
+                if (input.right && !input.left) fighter.facing = 1;
+            } else {
+                fighter.isCrouching = false;
+                let moveDir = 0;
+                if (input.left) moveDir -= 1;
+                if (input.right) moveDir += 1;
+
+                if (moveDir !== 0) {
+                    fighter.vx = moveDir * fighter.speed;
+                    fighter.facing = moveDir;
+                } else {
+                    fighter.vx *= fighter.isGrounded ? 0.74 : 0.94;
+                    if (Math.abs(fighter.vx) < 0.1) fighter.vx = 0;
+                }
+
+                if (input.up && fighter.isGrounded && koResetTimer === 0) {
+                    fighter.vy = fighter.jumpPower;
+                    fighter.isGrounded = false;
+                    fighter.isCrouching = false;
+                    fighter.squashX = 0.78;
+                    fighter.squashY = 1.24;
+                    spawnDust(fighter.x, 0, 8);
+                }
+            }
+
+            if (!fighter.isGrounded) {
+                fighter.state = fighter.vy < 0 ? 'jump' : 'fall';
+            } else if (fighter.isCrouching) {
+                fighter.state = 'crouch';
+            } else if (Math.abs(fighter.vx) > 0.6) {
+                fighter.state = 'walk';
+            } else {
+                fighter.state = 'idle';
+            }
+        }
+
+        fighter.vy += fighter.gravity;
+        fighter.x += fighter.vx;
+        fighter.y += fighter.vy;
+
+        if (fighter.y >= STAGE.groundY) {
+            if (!fighter.isGrounded) {
+                fighter.y = STAGE.groundY;
+                fighter.vy = 0;
+                fighter.isGrounded = true;
+                fighter.squashX = 1.22;
+                fighter.squashY = 0.80;
+                spawnDust(fighter.x, 0, 7);
+                if (fighter.state === 'attack' && (fighter.attackType === 'airPunch' || fighter.attackType === 'axeKick')) {
+                    fighter.state = 'idle';
+                    fighter.attackType = null;
+                    fighter.attackTimer = 0;
+                }
+                if (fighter.state === 'ko') {
+                    fighter.vx *= 0.5;
+                }
+            } else {
+                fighter.y = STAGE.groundY;
+                fighter.vy = 0;
+            }
+        }
+
+        const halfW = fighter.width / 2;
+        if (fighter.x - halfW < STAGE.leftWall) {
+            fighter.x = STAGE.leftWall + halfW;
+            fighter.vx = 0;
+        } else if (fighter.x + halfW > STAGE.rightWall) {
+            fighter.x = STAGE.rightWall - halfW;
+            fighter.vx = 0;
+        }
+
+        fighter.squashX += (1 - fighter.squashX) * 0.22;
+        fighter.squashY += (1 - fighter.squashY) * 0.22;
+        fighter.animTimer += 1;
+    }
+
+    function resolveFighterPushApart(f1, f2) {
+        if (f1.state === 'ko' || f2.state === 'ko') return;
+        if (Math.abs(f1.y - f2.y) > 95) return;
+        const minSep = 54;
+        const dx = f2.x - f1.x;
+        const dist = Math.abs(dx);
+        if (dist < minSep) {
+            const overlap = (minSep - dist) / 2;
+            const dir = dx >= 0 ? 1 : -1;
+            f1.x -= dir * overlap;
+            f2.x += dir * overlap;
+        }
+    }
+
+    function update() {
+        if (koResetTimer > 0) {
+            koResetTimer--;
+            if (koResetTimer <= 0) {
+                resetMatch(false);
+            }
+        }
+
+        if (gameFX.comboResetTimer > 0) {
+            gameFX.comboResetTimer--;
+            if (gameFX.comboResetTimer === 0) {
+                gameFX.comboCount = 0;
+                gameFX.comboDamage = 0;
+                comboPanel.classList.add('opacity-0');
+            }
+        }
+
+        if (gameFX.screenShake > 0) {
+            gameFX.screenShake *= 0.80;
+            if (gameFX.screenShake < 0.3) gameFX.screenShake = 0;
+        }
+
+        if (gameFX.hitStopFrames > 0) {
+            gameFX.hitStopFrames--;
+            updateEffectsOnly();
+            return;
+        }
+
+        const p1Input = koResetTimer > 0
+            ? { left: false, right: false, up: false, down: false }
+            : {
+                left: keys.ArrowLeft,
+                right: keys.ArrowRight,
+                up: keys.ArrowUp,
+                down: keys.ArrowDown
+            };
+
+        if (gameMode === 'ai') {
+            const aiInput = updateEnemyAI();
+            updateSingleFighter(player, p1Input, enemyAI);
+            updateSingleFighter(enemyAI, aiInput, player);
+            resolveFighterPushApart(player, enemyAI);
+        } else {
+            updateSingleFighter(player, p1Input, null);
+
+            const gravityTorque = -0.015 * Math.sin(sandbag.angle);
+            sandbag.angularVelocity += gravityTorque;
+            sandbag.angularVelocity *= 0.962;
+            sandbag.angle += sandbag.angularVelocity;
+            if (sandbag.hitFlashTimer > 0) sandbag.hitFlashTimer--;
+            sandbag.squashX += (1 - sandbag.squashX) * 0.2;
+            sandbag.squashY += (1 - sandbag.squashY) * 0.2;
+        }
+
+        updateProjectiles();
+        updateEffectsOnly();
+        updateCamera();
+    }
+
+    function updateEffectsOnly() {
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += 0.14;
+            p.life--;
+            p.alpha = Math.max(0, p.life / 28);
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+            const s = shockwaves[i];
+            s.radius += (s.maxRadius - s.radius) * 0.28;
+            s.alpha -= 0.065;
+            if (s.alpha <= 0) shockwaves.splice(i, 1);
+        }
+        for (let i = damagePopups.length - 1; i >= 0; i--) {
+            const d = damagePopups[i];
+            d.y += d.vy;
+            d.vy *= 0.93;
+            d.life--;
+            d.alpha = Math.min(1, d.life / 16);
+            if (d.life <= 0) damagePopups.splice(i, 1);
+        }
+    }
+
+    function updateCamera() {
+        const targetEntityX = gameMode === 'ai' ? enemyAI.x : sandbag.x;
+        const midX = (player.x + targetEntityX) * 0.5;
+        const spreadDist = Math.abs(player.x - targetEntityX);
+
+        const maxAbsX = Math.max(Math.abs(player.x), Math.abs(targetEntityX));
+        const edgeRatio = Math.max(0, Math.min(1, (maxAbsX - STAGE.edgeZoomStart) / (STAGE.rightWall - STAGE.edgeZoomStart)));
+
+        const distZoomRatio = Math.max(0, Math.min(1, (spreadDist - 320) / 900));
+        const combinedZoomOut = Math.max(edgeRatio, distZoomRatio * 0.85);
+
+        camera.targetZoom = STAGE.maxZoom - (STAGE.maxZoom - STAGE.minZoom) * combinedZoomOut;
+        camera.zoom += (camera.targetZoom - camera.zoom) * 0.09;
+
+        const halfViewW = (window.innerWidth * 0.5) / camera.zoom;
+        const maxCamX = Math.max(0, STAGE.rightWall + 140 - halfViewW);
+        camera.targetX = Math.max(-maxCamX, Math.min(maxCamX, midX));
+        camera.targetY = -70 + Math.min(0, player.y * 0.25);
+
+        camera.x += (camera.targetX - camera.x) * 0.12;
+        camera.y += (camera.targetY - camera.y) * 0.12;
+
+        zoomDisplay.textContent = `ZOOM: ${camera.zoom.toFixed(2)}x`;
+        posDisplay.textContent = `POS X: ${Math.round(player.x)}`;
+    }
+
+    // 描画処理
+    function drawBackground() {
+        const bgGrad = ctx.createLinearGradient(0, -850, 0, STAGE.groundY);
+        bgGrad.addColorStop(0, '#090d16');
+        bgGrad.addColorStop(0.55, '#162033');
+        bgGrad.addColorStop(1, '#1e293b');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(-2000, -1000, 4000, 1200);
+
+        const moonGrad = ctx.createRadialGradient(0, -340, 20, 0, -340, 320);
+        moonGrad.addColorStop(0, 'rgba(251, 191, 36, 0.18)');
+        moonGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.06)');
+        moonGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        ctx.fillStyle = moonGrad;
+        ctx.beginPath();
+        ctx.arc(0, -340, 320, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+        ctx.lineWidth = 1;
+        for (let gx = -1600; gx <= 1600; gx += 100) {
+            ctx.beginPath();
+            ctx.moveTo(gx, -800);
+            ctx.lineTo(gx, STAGE.groundY);
+            ctx.stroke();
+        }
+        for (let gy = -700; gy < STAGE.groundY; gy += 100) {
+            ctx.beginPath();
+            ctx.moveTo(-1600, gy);
+            ctx.lineTo(1600, gy);
+            ctx.stroke();
+        }
+
+        for (let px = -1200; px <= 1200; px += 400) {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+            ctx.fillRect(px - 22, -620, 44, 620);
+            ctx.strokeStyle = 'rgba(71, 85, 105, 0.35)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(px - 22, -620, 44, 620);
+
+            ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+            ctx.fillRect(px - 28, -260, 56, 22);
+            ctx.fillStyle = '#64748b';
+            ctx.font = 'bold 11px Orbitron, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${px}`, px, -245);
+        }
+
+        [STAGE.leftWall, STAGE.rightWall].forEach((wallX) => {
+            const isLeft = wallX < 0;
+            const wallGrad = ctx.createLinearGradient(wallX - 40, 0, wallX + 40, 0);
+            wallGrad.addColorStop(0, isLeft ? 'rgba(239, 68, 68, 0.25)' : 'rgba(239, 68, 68, 0)');
+            wallGrad.addColorStop(0.5, 'rgba(239, 68, 68, 0.45)');
+            wallGrad.addColorStop(1, isLeft ? 'rgba(239, 68, 68, 0)' : 'rgba(239, 68, 68, 0.25)');
+            ctx.fillStyle = wallGrad;
+            ctx.fillRect(wallX - 40, -650, 80, 650);
+
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([12, 8]);
+            ctx.beginPath();
+            ctx.moveTo(wallX, -650);
+            ctx.lineTo(wallX, STAGE.groundY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.save();
+            ctx.translate(wallX + (isLeft ? 18 : -18), -320);
+            ctx.rotate(isLeft ? -Math.PI / 2 : Math.PI / 2);
+            ctx.fillStyle = 'rgba(252, 165, 165, 0.75)';
+            ctx.font = 'bold 12px Orbitron, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('STAGE BOUNDARY', 0, 0);
+            ctx.restore();
+        });
+    }
+
+    function drawGround() {
+        const groundGrad = ctx.createLinearGradient(0, STAGE.groundY, 0, STAGE.groundY + 360);
+        groundGrad.addColorStop(0, '#334155');
+        groundGrad.addColorStop(0.12, '#1e293b');
+        groundGrad.addColorStop(1, '#090d16');
+        ctx.fillStyle = groundGrad;
+        ctx.fillRect(-2000, STAGE.groundY, 4000, 420);
+
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(-1220, STAGE.groundY, 2440, 4);
+
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(-2000, STAGE.groundY + 4, 4000, 3);
+
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+        ctx.lineWidth = 2;
+        for (let tx = -1400; tx <= 1400; tx += 80) {
+            ctx.beginPath();
+            ctx.moveTo(tx, STAGE.groundY + 4);
+            ctx.lineTo(tx - 35, STAGE.groundY + 90);
+            ctx.stroke();
+        }
+    }
+
+    function drawFighter(fighter) {
+        const pal = fighter.palette;
+        ctx.save();
+        ctx.translate(fighter.x, fighter.y);
+
+        const shadowScale = Math.max(0.4, 1 + fighter.y / 380);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 34 * shadowScale, 8 * shadowScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // SPゲージ100%満タン時のオーラ演出（1P: 黄金＆シアン / 2P AI: 紫＆マゼンタ）
+        if (fighter.sp >= fighter.maxSp && fighter.state !== 'ko') {
+            ctx.save();
+            const pulse = Math.sin(fighter.animTimer * 0.25) * 6;
+            const auraGrad = ctx.createRadialGradient(0, -64, 12, 0, -64, 86 + pulse);
+            auraGrad.addColorStop(0, pal.spAuraInner);
+            auraGrad.addColorStop(0.55, pal.aura);
+            auraGrad.addColorStop(1, pal.spAuraOuter);
+
+            ctx.fillStyle = auraGrad;
+            ctx.beginPath();
+            ctx.ellipse(0, -64, 52 + pulse * 0.5, 78 + pulse, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (fighter.animTimer % 2 === 0 && gameFX.hitStopFrames === 0) {
+                particles.push({
+                    x: fighter.x + (Math.random() - 0.5) * 48,
+                    y: fighter.y - 10 - Math.random() * 85,
+                    vx: (Math.random() - 0.5) * 1.4,
+                    vy: -2.2 - Math.random() * 2.5,
+                    size: 2.5 + Math.random() * 2.5,
+                    alpha: 0.9,
+                    color: fighter.id === '1P' ? '#fde047' : '#e879f9',
+                    life: 16 + Math.random() * 8
+                });
+            }
+            ctx.restore();
+        }
+
+        if (fighter.justGuardTimer > 0 || fighter.justGuardSuccessAnim > 0) {
+            const isSuccess = fighter.justGuardSuccessAnim > 0;
+            const radius = isSuccess ? 78 + (18 - fighter.justGuardSuccessAnim) * 2 : 66;
+            ctx.save();
+            ctx.strokeStyle = isSuccess ? 'rgba(52, 211, 153, 0.95)' : 'rgba(16, 185, 129, 0.85)';
+            ctx.fillStyle = isSuccess ? 'rgba(52, 211, 153, 0.25)' : 'rgba(16, 185, 129, 0.14)';
+            ctx.lineWidth = isSuccess ? 5 : 3.5;
+            ctx.beginPath();
+            ctx.arc(0, -62, radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        ctx.scale(fighter.facing * fighter.squashX, fighter.squashY);
+
+        const isFlashing = fighter.flashTimer > 0 && fighter.flashTimer % 2 === 0;
+        const giColor = isFlashing ? '#ffffff' : pal.giMain;
+        const shadeColor = isFlashing ? '#fca5a5' : pal.giShade;
+
+        const isCrouch = fighter.isCrouching;
+        const walkCycle = fighter.state === 'walk' ? Math.sin(fighter.animTimer * 0.35) : 0;
+        const idleBob = fighter.state === 'idle' ? Math.sin(fighter.animTimer * 0.1) * 2 : 0;
+        const isFireball = fighter.state === 'attack' && fighter.attackType === 'fireball';
+        const isFireCharging = isFireball && fighter.attackTimer < ATTACK_DATA.fireball.startup;
+
+        let torsoY = isCrouch ? -42 : -66 + idleBob;
+        let torsoTilt = fighter.state === 'walk' ? 0.14 : (isCrouch ? 0.22 : 0.04);
+
+        if (fighter.state === 'hitstun') {
+            torsoTilt = fighter.isStunned ? Math.sin(fighter.animTimer * 0.4) * 0.22 - 0.15 : -0.28;
+        } else if (fighter.state === 'ko') {
+            ctx.rotate(-Math.PI / 2.2);
+            torsoY = -20;
+        } else if (fighter.state === 'attack') {
+            if (isFireball) torsoTilt = isFireCharging ? -0.18 : 0.24;
+            if (fighter.attackType === 'punch' || fighter.attackType === 'crouchPunch' || fighter.attackType === 'specialPunch' || fighter.attackType === 'airPunch') torsoTilt = 0.28;
+            if (fighter.attackType === 'kick') torsoTilt = -0.18;
+            if (fighter.attackType === 'axeKick') torsoTilt = 0.22;
+            if (fighter.attackType === 'heavyKick') torsoTilt = -0.32;
+            if (fighter.attackType === 'crouchKick') torsoTilt = -0.24;
+        }
+
+        ctx.fillStyle = '#eab308';
+        if (isFireball) {
+            const handReach = isFireCharging ? 20 : 48;
+            ctx.fillRect(6, torsoY - 22, handReach, 12);
+            ctx.fillStyle = pal.gloves;
+            ctx.beginPath();
+            ctx.arc(6 + handReach, torsoY - 16, 9, 0, Math.PI * 2);
+            ctx.fill();
+        } else {
+            ctx.fillRect(6, torsoY - 24, 14, 24);
+            ctx.fillStyle = pal.gloves;
+            ctx.beginPath();
+            ctx.arc(14, torsoY - 2, 8, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.save();
+        ctx.translate(-6, torsoY + 18);
+        ctx.rotate(-walkCycle * 0.45);
+        ctx.fillStyle = shadeColor;
+        ctx.fillRect(-8, 0, 16, isCrouch ? 24 : 44);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(-8, isCrouch ? 20 : 40, 20, 8);
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(0, torsoY);
+        ctx.rotate(torsoTilt);
+        ctx.fillStyle = giColor;
+        ctx.beginPath();
+        ctx.roundRect(-20, -34, 40, 52, 8);
+        ctx.fill();
+        ctx.strokeStyle = pal.giTrim;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = pal.belt;
+        ctx.fillRect(-21, 8, 42, 9);
+        const beltSwing = Math.sin(fighter.animTimer * 0.25) * 4 - fighter.vx * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(-12, 16);
+        ctx.lineTo(-18 + beltSwing, 34);
+        ctx.lineTo(-10 + beltSwing, 34);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = isFlashing ? '#ffffff' : '#fcd34d';
+        ctx.beginPath();
+        ctx.arc(2, -48, 16, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(0, -52, 16, Math.PI, Math.PI * 2.05);
+        ctx.fill();
+
+        ctx.fillStyle = pal.bandana;
+        ctx.fillRect(-15, -55, 33, 6);
+        const bandWave = Math.sin(fighter.animTimer * 0.3) * 5;
+        ctx.fillStyle = pal.bandanaDark;
+        ctx.beginPath();
+        ctx.moveTo(-15, -53);
+        ctx.lineTo(-34 - Math.abs(fighter.vx), -56 + bandWave);
+        ctx.lineTo(-30 - Math.abs(fighter.vx), -46 + bandWave);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(9, -48, 5, 3);
+        ctx.restore();
+
+        ctx.save();
+        if (fighter.state === 'attack' && (fighter.attackType === 'kick' || fighter.attackType === 'heavyKick' || fighter.attackType === 'crouchKick' || fighter.attackType === 'axeKick')) {
+            const isAxe = fighter.attackType === 'axeKick';
+            const isHeavy = fighter.attackType === 'heavyKick';
+            const isLowKick = fighter.attackType === 'crouchKick';
+            const kickAngle = isAxe ? -0.78 : (isLowKick ? -1.42 : (isHeavy ? -1.95 : -1.82));
+            const kickLen = isAxe ? 84 : (isHeavy ? 88 : (isLowKick ? 80 : 72));
+
+            ctx.translate(4, isLowKick ? -16 : torsoY + 12);
+            ctx.rotate(kickAngle);
+            ctx.fillStyle = giColor;
+            ctx.fillRect(-8, 0, 17, kickLen);
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(-8, kickLen - 6, 22, 10);
+
+            ctx.strokeStyle = isAxe ? 'rgba(250, 204, 21, 0.95)' : (isHeavy ? 'rgba(239, 68, 68, 0.9)' : 'rgba(251, 146, 60, 0.85)');
+            ctx.lineWidth = isAxe || isHeavy ? 8 : 5;
+            ctx.beginPath();
+            if (isAxe) {
+                ctx.arc(0, kickLen * 0.5, 44, -1.4, 0.2);
+            } else {
+                ctx.arc(0, kickLen * 0.6, isHeavy ? 42 : 30, -0.5, 0.9);
+            }
+            ctx.stroke();
+        } else {
+            ctx.translate(6, torsoY + 18);
+            ctx.rotate(walkCycle * 0.45);
+            ctx.fillStyle = giColor;
+            ctx.fillRect(-8, 0, 17, isCrouch ? 24 : 44);
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(-8, isCrouch ? 20 : 40, 21, 8);
+        }
+        ctx.restore();
+
+        ctx.save();
+        if (isFireball) {
+            const handReach = isFireCharging ? 24 : 54;
+            const handY = torsoY - 10;
+            ctx.fillStyle = giColor;
+            ctx.fillRect(4, handY - 7, 18, 14);
+            ctx.fillStyle = isFlashing ? '#ffffff' : '#fcd34d';
+            ctx.fillRect(20, handY - 6, handReach - 16, 12);
+            ctx.fillStyle = pal.gloves;
+            ctx.beginPath();
+            ctx.arc(handReach + 4, handY, 10, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (isFireCharging) {
+                const chargeRatio = fighter.attackTimer / ATTACK_DATA.fireball.startup;
+                const orbRadius = 6 + chargeRatio * 16;
+                const orbX = handReach + 16;
+
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.45)';
+                ctx.beginPath();
+                ctx.arc(orbX, handY, orbRadius * 1.45, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#f97316';
+                ctx.beginPath();
+                ctx.arc(orbX, handY, orbRadius, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.arc(orbX, handY, orbRadius * 0.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        } else if (fighter.state === 'attack' && fighter.attackType === 'airPunch') {
+            ctx.save();
+            ctx.translate(10, torsoY - 10);
+            ctx.rotate(0.58);
+            ctx.fillStyle = giColor;
+            ctx.fillRect(0, -7, 20, 14);
+            ctx.fillStyle = isFlashing ? '#ffffff' : '#fcd34d';
+            ctx.fillRect(18, -6, 34, 12);
+            ctx.fillStyle = pal.gloves;
+            ctx.beginPath();
+            ctx.arc(54, 0, 11, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = pal.aura;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(22, -12);
+            ctx.lineTo(68, -4);
+            ctx.moveTo(22, 12);
+            ctx.lineTo(68, 4);
+            ctx.stroke();
+            ctx.restore();
+        } else if (fighter.state === 'attack' && (fighter.attackType === 'punch' || fighter.attackType === 'crouchPunch' || fighter.attackType === 'specialPunch')) {
+            const punchY = fighter.attackType === 'crouchPunch' ? -44 : torsoY - 18;
+            ctx.fillStyle = giColor;
+            ctx.fillRect(4, punchY - 7, 22, 14);
+            ctx.fillStyle = isFlashing ? '#ffffff' : '#fcd34d';
+            ctx.fillRect(24, punchY - 6, 36, 12);
+            ctx.fillStyle = pal.gloves;
+            ctx.beginPath();
+            ctx.arc(62, punchY, 11, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = pal.aura;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(30, punchY - 14);
+            ctx.lineTo(78, punchY - 6);
+            ctx.moveTo(34, punchY + 14);
+            ctx.lineTo(78, punchY + 6);
+            ctx.stroke();
+        } else {
+            ctx.fillStyle = giColor;
+            ctx.fillRect(-6, torsoY - 22, 16, 18);
+            ctx.fillStyle = pal.gloves;
+            ctx.beginPath();
+            ctx.arc(16, torsoY - 10, 9, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+
+        ctx.restore();
+    }
+
+    function drawProjectiles() {
+        for (const p of projectiles) {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            const pulse = 1 + Math.sin(p.age * 0.55) * 0.12;
+            const r = p.radius * pulse;
+
+            const glowGrad = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 2.1);
+            glowGrad.addColorStop(0, 'rgba(254, 240, 138, 0.9)');
+            glowGrad.addColorStop(0.45, 'rgba(249, 115, 22, 0.65)');
+            glowGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+            ctx.fillStyle = glowGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 2.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.85)';
+            ctx.beginPath();
+            ctx.moveTo(p.facing * r * 0.3, -r * 0.95);
+            ctx.lineTo(-p.facing * r * 2.8, 0);
+            ctx.lineTo(p.facing * r * 0.3, r * 0.95);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#fb923c';
+            ctx.beginPath();
+            ctx.arc(p.facing * 3, 0, r * 0.72, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#fef9c3';
+            ctx.beginPath();
+            ctx.arc(p.facing * 5, 0, r * 0.42, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+    }
+
+    function drawSandbag() {
+        const bobX = sandbag.x + Math.sin(sandbag.angle) * sandbag.ropeLength;
+        const bobY = sandbag.anchorY + Math.cos(sandbag.angle) * sandbag.ropeLength;
+
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(sandbag.x - 90, sandbag.anchorY - 22, 180, 22);
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sandbag.x - 90, sandbag.anchorY - 22, 180, 22);
+
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 5;
+        ctx.setLineDash([8, 4]);
+        ctx.beginPath();
+        ctx.moveTo(sandbag.x, sandbag.anchorY);
+        ctx.lineTo(bobX, bobY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.save();
+        ctx.translate(bobX, bobY);
+        ctx.rotate(-sandbag.angle);
+        ctx.scale(sandbag.squashX, sandbag.squashY);
+
+        const isFlashing = sandbag.hitFlashTimer > 0 && sandbag.hitFlashTimer % 2 === 0;
+        const bagGrad = ctx.createLinearGradient(-sandbag.width / 2, 0, sandbag.width / 2, 0);
+        if (isFlashing) {
+            bagGrad.addColorStop(0, '#fca5a5');
+            bagGrad.addColorStop(0.5, '#ffffff');
+            bagGrad.addColorStop(1, '#fca5a5');
+        } else {
+            bagGrad.addColorStop(0, '#7f1d1d');
+            bagGrad.addColorStop(0.35, '#dc2626');
+            bagGrad.addColorStop(1, '#450a0a');
+        }
+
+        ctx.fillStyle = bagGrad;
+        ctx.beginPath();
+        ctx.roundRect(-sandbag.width / 2, 0, sandbag.width, sandbag.height, 18);
+        ctx.fill();
+        ctx.strokeStyle = '#fca5a5';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-sandbag.width / 2, 24, sandbag.width, 16);
+        ctx.fillRect(-sandbag.width / 2, sandbag.height - 40, sandbag.width, 16);
+
+        ctx.fillStyle = '#fef08a';
+        ctx.font = '900 14px Orbitron, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('HP ∞', 0, sandbag.height / 2 + 5);
+
+        ctx.restore();
+    }
+
+    function drawEffects() {
+        for (const s of shockwaves) {
+            ctx.save();
+            ctx.strokeStyle = s.color;
+            ctx.globalAlpha = Math.max(0, s.alpha);
+            ctx.lineWidth = s.lineWidth;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        for (const p of particles) {
+            ctx.save();
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = Math.max(0, p.alpha);
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        for (const d of damagePopups) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, d.alpha);
+            ctx.font = d.isCritical
+                ? '900 22px Orbitron, sans-serif'
+                : '700 17px Orbitron, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = '#090d16';
+            ctx.strokeText(d.text, d.x, d.y);
+            ctx.fillStyle = d.color;
+            ctx.fillText(d.text, d.x, d.y);
+            ctx.restore();
+        }
+    }
+
+    function render() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.save();
+        const shakeX = gameFX.screenShake > 0 ? (Math.random() - 0.5) * gameFX.screenShake : 0;
+        const shakeY = gameFX.screenShake > 0 ? (Math.random() - 0.5) * gameFX.screenShake : 0;
+
+        ctx.translate(w * 0.5 + shakeX, h * 0.76 + shakeY);
+        ctx.scale(camera.zoom, camera.zoom);
+        ctx.translate(-camera.x, -camera.y);
+
+        drawBackground();
+        drawGround();
+
+        if (gameMode === 'ai') {
+            drawFighter(enemyAI);
+        } else {
+            drawSandbag();
+        }
+
+        drawFighter(player);
+        drawProjectiles();
+        drawEffects();
+
+        ctx.restore();
+    }
+
+    function gameLoop() {
+        update();
+        render();
+        requestAnimationFrame(gameLoop);
+    }
+
+    applyAiLevel(currentAiLevel);
+    updateHudBars();
+    gameLoop();
+};
+</script>
+</body>
+</html>
