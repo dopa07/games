@@ -60,6 +60,23 @@
             margin: 0;
             line-height: 1.4;
         }
+.game-item {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.game-imgs {
+    display: flex;
+    gap: 8px;
+}
+.game-imgs .game-img {
+    width: calc(50% - 4px);
+    height: auto;
+    border-radius: 10px;
+    border: 1.5px solid #495057;
+    display: block;
+    object-fit: cover;
+}
     </style>
 </head>
 <body>
@@ -67,17 +84,31 @@
     <h1>🎮 ゲーム一覧</h1>
     <p class="sub">遊びたいゲームを選んでください</p>
 
-    <div class="game-list">
-        <!-- 1つ目のゲーム -->
-        <a href="./escape-game/" class="game-card">
-            <div class="game-title">敵から逃げるゲーム（スマホ・pc）</div>
-            <p class="game-desc">特殊技を持つ4人のキャラから選んで、追ってくる敵から逃げ続けよう！</p>
-        </a>
+<!-- 1つ目のゲーム（画像2枚） -->
+<div class="game-item">
+    <a href="./escape-game/" class="game-card">
+        <div class="game-title">敵から逃げるゲーム</div>
+        <p class="game-desc">特殊技を持つ4人のキャラから選んで、追ってくる敵から逃げ続けよう！</p>
+    </a>
+    <div class="game-imgs">
+        <img class="game-img" src="./スクリーンショット 2026-12-19 20.49.27.png" alt="敵から逃げるゲーム画面1">
+        <img class="game-img" src="./スクリーンショット 2026-12-19 20.49.45.png" alt="敵から逃げるゲーム画面2">
+    </div>
+</div>
 
-        <a href="./kakutou/" class="game-card">
-            <div class="game-title">格闘ゲーム（pcのみ）</div>
-            <p class="game-desc">たくさんの技を使いこなし、強力な相手に勝とう！</p>
-        </a>
+<!-- 2つ目のゲーム（画像2枚） -->
+<div class="game-item">
+    <a href="./kakutou/" class="game-card">
+        <div class="game-title">格闘ゲーム</div>
+        <p class="game-desc">多くの技を使いこなし、最大レベルのcpuを倒そう！</p>
+    </a>
+    <div class="game-imgs">
+        <img class="game-img" src="./スクリーンショット 2026-12-19 20.51.42.png" alt="2つ目のゲーム画面1">
+        <img class="game-img" src="./スクリーンショット 2026-12-19 20.52.13.png" alt="2つ目のゲーム画面2">
+    </div>
+</div>
+
+
         
     </div>
 
