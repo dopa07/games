@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>2D格闘ゲーム プロトタイプ - AIレベル1〜8対応</title>
     <!-- Tailwind CSSの読み込み -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -13,6 +13,10 @@
             box-sizing: border-box;
             user-select: none;
             -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
         }
         body, html {
             margin: 0;
@@ -22,20 +26,25 @@
             overflow: hidden;
             background-color: #0f172a;
             font-family: 'M PLUS 1p', sans-serif;
+            touch-action: none;
+            overscroll-behavior: none;
         }
         #game-container {
             position: relative;
             width: 100vw;
             height: 100vh;
+            height: 100dvh;
             display: flex;
             justify-content: center;
             align-items: center;
             background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
+            touch-action: none;
         }
         canvas {
             display: block;
             width: 100%;
             height: 100%;
+            touch-action: none;
         }
         .font-tech {
             font-family: 'Orbitron', sans-serif;
@@ -87,16 +96,17 @@
         }
         /* タッチ操作用ボタン */
         .touch-btn {
-            background: rgba(30, 41, 59, 0.75);
+            background: rgba(30, 41, 59, 0.72);
             backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
             border: 2px solid rgba(148, 163, 184, 0.45);
             border-radius: 50%;
             color: white;
             display: flex;
             align-items: center;
             justify-content: center;
-            touch-action: manipulation;
-            transition: background 0.1s, transform 0.1s;
+            touch-action: none;
+            transition: background 0.08s, transform 0.08s;
             box-shadow: 0 4px 10px rgba(0,0,0,0.4);
         }
         .touch-btn:active, .touch-btn.pressed {
@@ -104,21 +114,66 @@
             border-color: #fca5a5;
             transform: scale(0.92);
         }
+        .touch-btn.punch-btn {
+            border-color: rgba(56, 189, 248, 0.65);
+            background: rgba(2, 132, 199, 0.35);
+        }
         .touch-btn.punch-btn:active, .touch-btn.punch-btn.pressed {
             background: rgba(2, 132, 199, 0.9);
             border-color: #7dd3fc;
+        }
+        .touch-btn.kick-btn {
+            border-color: rgba(251, 146, 60, 0.65);
+            background: rgba(234, 88, 12, 0.35);
         }
         .touch-btn.kick-btn:active, .touch-btn.kick-btn.pressed {
             background: rgba(234, 88, 12, 0.9);
             border-color: #fdba74;
         }
+        .touch-btn.fire-btn {
+            border-color: rgba(248, 113, 113, 0.65);
+            background: rgba(220, 38, 38, 0.35);
+        }
         .touch-btn.fire-btn:active, .touch-btn.fire-btn.pressed {
             background: rgba(220, 38, 38, 0.92);
             border-color: #fef08a;
         }
+        .touch-btn.parry-btn {
+            border-color: rgba(52, 211, 153, 0.7);
+            background: rgba(16, 185, 129, 0.35);
+        }
         .touch-btn.parry-btn:active, .touch-btn.parry-btn.pressed {
             background: rgba(16, 185, 129, 0.9);
             border-color: #6ee7b7;
+        }
+        .touch-btn.sp-btn {
+            border-color: rgba(250, 204, 21, 0.75);
+            background: rgba(202, 138, 4, 0.38);
+        }
+        .touch-btn.sp-btn.ready {
+            background: rgba(250, 204, 21, 0.85);
+            border-color: #fef9c3;
+            color: #0f172a;
+            box-shadow: 0 0 18px rgba(250, 204, 21, 0.85);
+            animation: spPulse 0.7s infinite alternate;
+        }
+        .touch-btn.sp-btn:active, .touch-btn.sp-btn.pressed {
+            background: rgba(250, 204, 21, 0.95);
+            border-color: #ffffff;
+            color: #0f172a;
+        }
+        @keyframes spPulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.07); }
+        }
+        /* PCとスマホ・タッチ端末での表示切替 */
+        @media (pointer: fine) and (min-width: 900px) {
+            #mobile-controls { display: none; }
+            #pc-controls { display: flex; }
+        }
+        @media (pointer: coarse), (max-width: 899px) {
+            #mobile-controls { display: flex; }
+            #pc-controls { display: none; }
         }
     </style>
 </head>
@@ -253,7 +308,7 @@
     </div>
 
     <!-- 操作ガイド（PCキーボード表示） -->
-    <div class="hidden md:flex absolute top-36 left-1/2 -translate-x-1/2 pointer-events-none bg-slate-900/75 backdrop-blur-md border border-slate-700/80 rounded-xl px-3 py-1.5 shadow-xl items-center gap-2.5 text-slate-200 text-[11px] whitespace-nowrap">
+    <div id="pc-controls" class="absolute top-36 left-1/2 -translate-x-1/2 pointer-events-none bg-slate-900/75 backdrop-blur-md border border-slate-700/80 rounded-xl px-3 py-1.5 shadow-xl items-center gap-2.5 text-slate-200 text-[11px] whitespace-nowrap">
         <div class="flex items-center gap-1">
             <span id="key-left" class="key-badge">←</span>
             <span id="key-right" class="key-badge">→</span>
@@ -297,44 +352,61 @@
         </div>
     </div>
 
-    <!-- モバイル・タブレット用タッチコントローラー -->
-    <div class="md:hidden absolute bottom-5 left-4 right-4 flex justify-between items-end pointer-events-none">
-        <!-- 左右移動＆しゃがみボタン -->
-        <div class="flex items-end gap-2 pointer-events-auto">
-            <button id="touch-left" class="touch-btn w-12 h-12 text-lg font-bold" aria-label="左移動">◀</button>
-            <button id="touch-down" class="touch-btn w-12 h-12 flex-col" aria-label="しゃがみ">
-                <span class="text-xs font-black leading-none">▼</span>
-                <span class="text-[8px] font-bold">CROUCH</span>
+    <!-- モバイル・タブレット用タッチコントローラー（横持ち最適化配置） -->
+    <div id="mobile-controls" class="fixed bottom-12 left-4 right-4 sm:bottom-8 sm:left-8 sm:right-8 justify-between items-end pointer-events-none z-30">
+        <!-- 左手側：十字ボタン配置（移動・ジャンプ・しゃがみ） -->
+        <div class="grid grid-cols-3 grid-rows-3 gap-1.5 w-[156px] h-[156px] pointer-events-auto">
+            <div></div>
+            <button id="touch-up" class="touch-btn w-full h-full flex-col" aria-label="ジャンプ">
+                <span class="text-sm font-black leading-none">▲</span>
+                <span class="text-[8px] font-bold opacity-80">JUMP</span>
             </button>
-            <button id="touch-right" class="touch-btn w-12 h-12 text-lg font-bold" aria-label="右移動">▶</button>
+            <div></div>
+
+            <button id="touch-left" class="touch-btn w-full h-full text-xl font-black" aria-label="左移動">◀</button>
+            <div class="w-full h-full rounded-full bg-slate-900/30 border border-slate-700/40 pointer-events-none"></div>
+            <button id="touch-right" class="touch-btn w-full h-full text-xl font-black" aria-label="右移動">▶</button>
+
+            <div></div>
+            <button id="touch-down" class="touch-btn w-full h-full flex-col" aria-label="しゃがみ">
+                <span class="text-sm font-black leading-none">▼</span>
+                <span class="text-[8px] font-bold opacity-80">DOWN</span>
+            </button>
+            <div></div>
         </div>
-        <!-- 攻撃＆ジャストガード＆ジャンプボタン -->
-        <div class="flex items-end gap-1.5 pointer-events-auto">
-            <button id="touch-parry" class="touch-btn parry-btn w-12 h-12 flex-col" aria-label="ジャストガード">
-                <span class="text-[10px] font-black text-emerald-300 leading-none">GUARD</span>
-                <span class="text-[8px] font-bold">10F</span>
+
+        <!-- 右手側：アクションボタン配置（上段：遠距離Q/必殺E、中段：パンチA/キックW、下段：ジャスガSPACE） -->
+        <div class="relative w-[198px] h-[168px] pointer-events-auto">
+            <button id="touch-fire" class="touch-btn fire-btn absolute top-0 left-1 w-[56px] h-[56px] flex-col" aria-label="炎の弾">
+                <span class="text-[11px] font-black text-rose-200 leading-none">FIRE</span>
+                <span class="text-[8px] font-bold opacity-80 mt-0.5">Q</span>
             </button>
-            <button id="touch-fire" class="touch-btn fire-btn w-12 h-12 flex-col mb-1.5" aria-label="炎の弾">
-                <span class="text-xs font-black text-rose-300 leading-none">Q</span>
-                <span class="text-[8px] font-bold">FIRE</span>
+            <button id="touch-sp" class="touch-btn sp-btn absolute top-0 right-1 w-[56px] h-[56px] flex-col" aria-label="必殺技">
+                <span class="text-[11px] font-black leading-none">SP</span>
+                <span class="text-[8px] font-bold opacity-80 mt-0.5">E</span>
             </button>
-            <button id="touch-punch" class="touch-btn punch-btn w-12 h-12 flex-col" aria-label="パンチ">
-                <span class="text-xs font-black text-sky-300 leading-none">A</span>
-                <span class="text-[8px] font-bold">PUNCH</span>
+            <button id="touch-punch" class="touch-btn punch-btn absolute top-[54px] left-[2px] w-[66px] h-[66px] flex-col" aria-label="パンチ">
+                <span class="text-xs font-black text-sky-100 leading-none">PUNCH</span>
+                <span class="text-[9px] font-bold opacity-80 mt-0.5">A</span>
             </button>
-            <button id="touch-kick" class="touch-btn kick-btn w-12 h-12 flex-col mb-2.5" aria-label="キック">
-                <span class="text-xs font-black text-orange-300 leading-none">W</span>
-                <span class="text-[8px] font-bold">KICK</span>
+            <button id="touch-kick" class="touch-btn kick-btn absolute top-[46px] right-0 w-[66px] h-[66px] flex-col" aria-label="キック">
+                <span class="text-xs font-black text-orange-100 leading-none">KICK</span>
+                <span class="text-[9px] font-bold opacity-80 mt-0.5">W</span>
             </button>
-            <button id="touch-up" class="touch-btn w-12 h-12 flex-col mb-5" aria-label="ジャンプ">
-                <span class="text-xs font-black leading-none">▲</span>
-                <span class="text-[8px] font-bold">JUMP</span>
+            <button id="touch-parry" class="touch-btn parry-btn absolute bottom-0 left-1/2 -translate-x-1/2 w-[124px] h-[44px] rounded-full flex-row gap-1.5" aria-label="ジャストガード">
+                <span class="text-xs font-black text-emerald-100 leading-none">GUARD</span>
+                <span class="text-[9px] font-bold text-emerald-200 opacity-90">10F</span>
             </button>
         </div>
     </div>
 </div>
 
 <script>
+// スマホでの長押しメニュー・テキスト選択・誤拡大防止
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener('selectstart', (e) => e.preventDefault());
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+
 window.onload = function () {
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
@@ -351,6 +423,7 @@ window.onload = function () {
     const keyQBadge = document.getElementById('key-q');
     const keySpaceBadge = document.getElementById('key-space');
     const keyEBadge = document.getElementById('key-e');
+    const touchSpBtn = document.getElementById('touch-sp');
     const p1SpBar = document.getElementById('p1-sp-bar');
     const p1SpLabel = document.getElementById('p1-sp-label');
     const p2SpBar = document.getElementById('p2-sp-bar');
@@ -1047,6 +1120,7 @@ window.onload = function () {
         const p1SpRatio = Math.min(1, player.sp / player.maxSp);
         p1SpBar.style.width = `${p1SpRatio * 100}%`;
         p1SpLabel.textContent = p1SpRatio >= 1 ? 'SP MAX [E]' : `SP ${Math.floor(player.sp)}%`;
+        touchSpBtn?.classList.toggle('ready', p1SpRatio >= 1);
 
         if (gameMode === 'ai') {
             p2SpContainer.classList.remove('invisible');
@@ -1204,12 +1278,19 @@ window.onload = function () {
         }
     });
 
-    // タッチ操作バインド
+    // タッチ操作バインド（マルチタッチ・誤作動防止対応）
     function bindTouchButton(btnId, keyName, onPressAction = null) {
         const btn = document.getElementById(btnId);
         if (!btn) return;
+        const activePointers = new Set();
+
         const press = (e) => {
             e.preventDefault();
+            e.stopPropagation();
+            if (e.pointerId !== undefined) {
+                activePointers.add(e.pointerId);
+                try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+            }
             const isFirst = !keys[keyName];
             keys[keyName] = true;
             btn.classList.add('pressed');
@@ -1223,16 +1304,19 @@ window.onload = function () {
         };
         const release = (e) => {
             e.preventDefault();
-            keys[keyName] = false;
-            btn.classList.remove('pressed');
-            updateKeyVisuals();
+            e.stopPropagation();
+            if (e.pointerId !== undefined) activePointers.delete(e.pointerId);
+            if (activePointers.size === 0) {
+                keys[keyName] = false;
+                btn.classList.remove('pressed');
+                updateKeyVisuals();
+            }
         };
-        btn.addEventListener('touchstart', press, { passive: false });
-        btn.addEventListener('touchend', release, { passive: false });
-        btn.addEventListener('touchcancel', release, { passive: false });
-        btn.addEventListener('mousedown', press);
-        btn.addEventListener('mouseup', release);
-        btn.addEventListener('mouseleave', release);
+
+        btn.addEventListener('pointerdown', press, { passive: false });
+        btn.addEventListener('pointerup', release, { passive: false });
+        btn.addEventListener('pointercancel', release, { passive: false });
+        btn.addEventListener('lostpointercapture', release, { passive: false });
     }
 
     bindTouchButton('touch-left', 'ArrowLeft');
@@ -1241,6 +1325,7 @@ window.onload = function () {
     bindTouchButton('touch-up', 'ArrowUp');
     bindTouchButton('touch-parry', 'Space', () => triggerJustGuard(player));
     bindTouchButton('touch-fire', 'KeyQ', () => startFighterAttack(player, 'fireball'));
+    bindTouchButton('touch-sp', 'KeyE', () => startFighterAttack(player, 'specialPunch'));
     bindTouchButton('touch-punch', 'KeyA', () => startFighterAttack(player, 'punch'));
     bindTouchButton('touch-kick', 'KeyW', () => {
         if (player.isGrounded && !player.isCrouching && hasDoubleRightCommand()) {
@@ -2616,3 +2701,4 @@ window.onload = function () {
     backdrop-filter: blur(4px);
 ">← 一覧に戻る</a>
 </html>
+```[cite: 8]
